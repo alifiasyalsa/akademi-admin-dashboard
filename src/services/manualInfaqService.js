@@ -4,12 +4,44 @@
  *
  * Tabel: manual_infaq_transactions (lihat supabase/manual_infaq_transactions.sql)
  * Kolom: id, member_id, member_name, batch_id, class_id, amount, transaction_date, notes,
- *        created_by, created_by_id, created_at
+ *        proof_path, proof_url, created_by, created_by_id, created_at
+ * Storage bucket: manual-infaq-proofs
  */
-import { SUPABASE_URL, supabaseAuth, supabaseHeaders as getHeaders } from "./supabaseAuth.js";
+import { SUPABASE_URL, SUPABASE_KEY, supabaseAuth, supabaseHeaders as getHeaders } from "./supabaseAuth.js";
 import { activityLogService } from "./activityLogService.js";
 
 const TABLE_URL = `${SUPABASE_URL}/rest/v1/manual_infaq_transactions`;
+const PROOF_BUCKET = "manual-infaq-proofs";
+const MAX_PROOF_BYTES = 5 * 1024 * 1024;
+const ALLOWED_PROOF_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+
+function authHeaders(contentType) {
+  const session = supabaseAuth.getSession();
+  const headers = {
+    apikey: SUPABASE_KEY,
+    Authorization: `Bearer ${session?.access_token || SUPABASE_KEY}`,
+  };
+  if (contentType) headers["Content-Type"] = contentType;
+  return headers;
+}
+
+function extensionForMime(mime, fileName = "") {
+  if (mime === "image/png") return "png";
+  if (mime === "image/webp") return "webp";
+  if (mime === "image/gif") return "gif";
+  if (mime === "image/jpeg") return "jpg";
+  const fromName = String(fileName).split(".").pop()?.toLowerCase();
+  if (fromName && ["jpg", "jpeg", "png", "webp", "gif"].includes(fromName)) {
+    return fromName === "jpeg" ? "jpg" : fromName;
+  }
+  return "jpg";
+}
+
+export function getManualInfaqProofUrl(pathOrUrl) {
+  if (!pathOrUrl) return "";
+  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl;
+  return `${SUPABASE_URL}/storage/v1/object/public/${PROOF_BUCKET}/${String(pathOrUrl).replace(/^\/+/, "")}`;
+}
 
 export const manualInfaqService = {
   /**
@@ -56,8 +88,59 @@ export const manualInfaqService = {
     return Array.isArray(rows) ? rows : [];
   },
 
-  async create({ memberId, memberName, batchId, classId, amount, transactionDate, notes }) {
+  /**
+   * Upload foto bukti ke Storage. Opsional.
+   * @returns {Promise<{ path: string, url: string }|null>}
+   */
+  async uploadProof(file, { memberId, batchId } = {}) {
+    if (!file) return null;
+
+    const mime = String(file.type || "").toLowerCase();
+    if (!ALLOWED_PROOF_TYPES.has(mime)) {
+      throw new Error("Format bukti harus JPG, PNG, WEBP, atau GIF.");
+    }
+    if (Number(file.size) > MAX_PROOF_BYTES) {
+      throw new Error("Ukuran foto bukti maksimal 5 MB.");
+    }
+
+    const ext = extensionForMime(mime, file.name);
+    const safeMember = String(memberId || "unknown").replace(/[^\w-]/g, "");
+    const safeBatch = String(batchId || "unknown").replace(/[^\w-]/g, "");
+    const path = `${safeBatch}/${safeMember}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${PROOF_BUCKET}/${path}`, {
+      method: "POST",
+      headers: {
+        ...authHeaders(mime),
+        "x-upsert": "false",
+      },
+      body: file,
+    });
+    if (!res.ok) {
+      const errorText = await res.text();
+      throw new Error(`Gagal mengunggah foto bukti (HTTP ${res.status}): ${errorText}`);
+    }
+
+    return { path, url: getManualInfaqProofUrl(path) };
+  },
+
+  async deleteProof(path) {
+    if (!path) return false;
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/${PROOF_BUCKET}`, {
+      method: "DELETE",
+      headers: authHeaders("application/json"),
+      body: JSON.stringify([String(path).replace(/^\/+/, "")]),
+    });
+    return res.ok;
+  },
+
+  async create({ memberId, memberName, batchId, classId, amount, transactionDate, notes, proofFile }) {
     const user = supabaseAuth.getUser();
+    let proof = null;
+    if (proofFile) {
+      proof = await this.uploadProof(proofFile, { memberId, batchId });
+    }
+
     const payload = {
       member_id: Number(memberId),
       member_name: memberName || null,
@@ -66,6 +149,8 @@ export const manualInfaqService = {
       amount: Number(amount),
       transaction_date: transactionDate,
       notes: notes || null,
+      proof_path: proof?.path || null,
+      proof_url: proof?.url || null,
       created_by: user?.email || null,
       created_by_id: user?.id || null,
     };
@@ -76,6 +161,10 @@ export const manualInfaqService = {
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
+      // Rollback file jika insert gagal (mis. kolom proof belum dijalankan di SQL)
+      if (proof?.path) {
+        await this.deleteProof(proof.path).catch(() => {});
+      }
       const errorText = await res.text();
       throw new Error(`Gagal menyimpan infaq manual (HTTP ${res.status}): ${errorText}`);
     }
@@ -89,7 +178,12 @@ export const manualInfaqService = {
       memberName,
       batchId,
       classId,
-      details: { amount: payload.amount, transaction_date: transactionDate, notes: payload.notes },
+      details: {
+        amount: payload.amount,
+        transaction_date: transactionDate,
+        notes: payload.notes,
+        has_proof: Boolean(proof?.path),
+      },
     });
     return row;
   },
@@ -108,6 +202,9 @@ export const manualInfaqService = {
     if (!Array.isArray(deleted) || deleted.length === 0) {
       throw new Error("Tidak punya izin menghapus transaksi ini (hanya pembuatnya atau super admin).");
     }
+    if (entry.proof_path) {
+      await this.deleteProof(entry.proof_path).catch(() => {});
+    }
     activityLogService.log({
       action: "manual_infaq.delete",
       entityType: "manual_infaq_transactions",
@@ -116,7 +213,12 @@ export const manualInfaqService = {
       memberName: entry.member_name,
       batchId: entry.batch_id,
       classId: entry.class_id,
-      details: { amount: Number(entry.amount) || 0, transaction_date: entry.transaction_date, notes: entry.notes || null },
+      details: {
+        amount: Number(entry.amount) || 0,
+        transaction_date: entry.transaction_date,
+        notes: entry.notes || null,
+        has_proof: Boolean(entry.proof_path || entry.proof_url),
+      },
     });
     return true;
   },

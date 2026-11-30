@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { MaterialIcon } from "../MaterialIcon.jsx";
-import { manualInfaqService } from "../../services/manualInfaqService.js";
+import { getManualInfaqProofUrl, manualInfaqService } from "../../services/manualInfaqService.js";
 import { downloadCsv } from "../../services/csvExport.js";
 import { formatDateDisplay, formatDateTimeDisplay, formatRupiah } from "../../services/formatters.js";
 
@@ -12,6 +12,7 @@ const HISTORY_CSV_COLUMNS = [
   { header: "Class ID", value: (r) => r.class_id ?? "" },
   { header: "Nominal", value: (r) => Number(r.amount) || 0 },
   { header: "Catatan", value: (r) => r.notes || "" },
+  { header: "Bukti Transfer", value: (r) => getManualInfaqProofUrl(r.proof_url || r.proof_path) || "" },
   { header: "Diinput Oleh", value: (r) => r.created_by || "" },
   { header: "Waktu Input", value: (r) => r.created_at || "" },
 ];
@@ -204,11 +205,28 @@ export function ManualInfaqHistoryModal({
             <ul className="divide-y divide-slate-100">
               {filteredRows.map((row) => {
                 const batchLabel = batchLabelById.get(String(row.batch_id)) || `Batch ${row.batch_id}`;
+                const proofUrl = getManualInfaqProofUrl(row.proof_url || row.proof_path);
                 return (
                   <li key={row.id} className="flex items-start gap-3 px-3 py-2.5">
-                    <div className="w-7 h-7 rounded-lg bg-brand-50 border border-brand-200 flex items-center justify-center text-brand-600 shrink-0">
-                      <MaterialIcon name="payments" className="text-[16px]" />
-                    </div>
+                    {proofUrl ? (
+                      <a
+                        href={proofUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Lihat foto bukti"
+                        className="shrink-0"
+                      >
+                        <img
+                          src={proofUrl}
+                          alt="Bukti transfer"
+                          className="w-10 h-10 rounded-lg object-cover border border-slate-200"
+                        />
+                      </a>
+                    ) : (
+                      <div className="w-7 h-7 rounded-lg bg-brand-50 border border-brand-200 flex items-center justify-center text-brand-600 shrink-0">
+                        <MaterialIcon name="payments" className="text-[16px]" />
+                      </div>
+                    )}
                     <div className="min-w-0 flex-1">
                       <p className="text-sm text-slate-900">
                         <span className="font-semibold">{row.member_name || `Member #${row.member_id}`}</span>
@@ -218,6 +236,7 @@ export function ManualInfaqHistoryModal({
                         {formatDateDisplay(row.transaction_date)}
                         {row.notes ? ` • ${row.notes}` : ""}
                         {row.created_by ? ` • oleh ${row.created_by}` : ""}
+                        {proofUrl ? " • ada bukti" : ""}
                       </p>
                     </div>
                     <div className="text-right shrink-0 flex items-start gap-1.5">

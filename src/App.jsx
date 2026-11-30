@@ -232,7 +232,7 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
     window.setTimeout(() => setToast(null), ms);
   }
 
-  async function handleSubmitManualInfaq({ amount, transactionDate, notes }) {
+  async function handleSubmitManualInfaq({ amount, transactionDate, notes, proofFile }) {
     if (!isSuperAdmin) {
       throw new Error("Hanya Super Admin yang dapat menginput infaq manual.");
     }
@@ -248,12 +248,15 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
       amount,
       transactionDate,
       notes,
+      proofFile,
     });
     await reloadData?.();
     showTimedToast({
       icon: "payments",
       title: `Infaq Manual Tersimpan: ${student.name}`,
-      subtitle: `${formatRupiah(amount)} ditambahkan ke Valid Masuk`,
+      subtitle: proofFile
+        ? `${formatRupiah(amount)} + foto bukti ditambahkan ke Valid Masuk`
+        : `${formatRupiah(amount)} ditambahkan ke Valid Masuk`,
     });
   }
 

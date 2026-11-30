@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { MaterialIcon } from "../MaterialIcon.jsx";
 import { formatRupiah, formatDateDisplay } from "../../services/formatters.js";
+import { getManualInfaqProofUrl } from "../../services/manualInfaqService.js";
 
 function todayIso() {
   const d = new Date();
   const pad = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+const PROOF_ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
+const PROOF_MAX_BYTES = 5 * 1024 * 1024;
 
 function BreakdownLine({ label, amount, strong = false }) {
   return (
@@ -21,6 +25,8 @@ export function ManualInfaqModal({ isOpen, student, batchLabel, onClose, onSubmi
   const [amount, setAmount] = useState("");
   const [transactionDate, setTransactionDate] = useState(todayIso);
   const [notes, setNotes] = useState("");
+  const [proofFile, setProofFile] = useState(null);
+  const [proofPreviewUrl, setProofPreviewUrl] = useState("");
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [errorMessage, setErrorMessage] = useState("");
@@ -30,15 +36,43 @@ export function ManualInfaqModal({ isOpen, student, batchLabel, onClose, onSubmi
       setAmount("");
       setTransactionDate(todayIso());
       setNotes("");
+      setProofFile(null);
+      setProofPreviewUrl("");
       setErrorMessage("");
     }
   }, [isOpen, student?.rowKey]);
+
+  useEffect(() => {
+    if (!proofFile) {
+      setProofPreviewUrl("");
+      return undefined;
+    }
+    const url = URL.createObjectURL(proofFile);
+    setProofPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [proofFile]);
 
   if (!isOpen || !student) return null;
 
   const breakdown = student.validBreakdown || { commitment: 0, classBanner: 0, manual: 0, manualEntries: [] };
   const total = breakdown.commitment + breakdown.classBanner + breakdown.manual;
   const amountNumber = Number(amount) || 0;
+
+  function handleProofChange(event) {
+    const file = event.target.files?.[0] || null;
+    event.target.value = "";
+    if (!file) return;
+    if (!PROOF_ACCEPT.split(",").includes(file.type)) {
+      setErrorMessage("Format bukti harus JPG, PNG, WEBP, atau GIF.");
+      return;
+    }
+    if (file.size > PROOF_MAX_BYTES) {
+      setErrorMessage("Ukuran foto bukti maksimal 5 MB.");
+      return;
+    }
+    setErrorMessage("");
+    setProofFile(file);
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -53,9 +87,15 @@ export function ManualInfaqModal({ isOpen, student, batchLabel, onClose, onSubmi
     setSaving(true);
     setErrorMessage("");
     try {
-      await onSubmit({ amount: amountNumber, transactionDate, notes: notes.trim() });
+      await onSubmit({
+        amount: amountNumber,
+        transactionDate,
+        notes: notes.trim(),
+        proofFile,
+      });
       setAmount("");
       setNotes("");
+      setProofFile(null);
     } catch (err) {
       setErrorMessage(err?.message || "Gagal menyimpan transaksi.");
     } finally {
@@ -149,10 +189,58 @@ export function ManualInfaqModal({ isOpen, student, batchLabel, onClose, onSubmi
                 type="text"
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
-                placeholder="Mis. transfer ke rekening BSI, bukti via WA"
+                placeholder="Mis. transfer ke rekening BSI"
                 className="mt-1 w-full text-sm px-3 py-2 rounded-lg border border-slate-200 bg-surface focus:outline-none focus:ring-2 focus:ring-brand-600"
               />
             </label>
+
+            <div className="block">
+              <span className="font-label-sm text-label-sm font-semibold text-slate-600">
+                Foto Bukti Transfer <span className="font-normal text-slate-400">(opsional)</span>
+              </span>
+              <div className="mt-1 flex flex-col gap-2">
+                <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-sm text-slate-700 cursor-pointer transition-colors w-fit">
+                  <MaterialIcon name="add_photo_alternate" className="text-[18px] text-brand-600" />
+                  <span className="font-semibold">{proofFile ? "Ganti foto" : "Pilih foto bukti"}</span>
+                  <input
+                    type="file"
+                    accept={PROOF_ACCEPT}
+                    className="sr-only"
+                    onChange={handleProofChange}
+                  />
+                </label>
+                {proofFile ? (
+                  <div className="flex items-start gap-3 p-2 rounded-xl border border-slate-200 bg-surface">
+                    {proofPreviewUrl ? (
+                      <a href={proofPreviewUrl} target="_blank" rel="noopener noreferrer" className="shrink-0">
+                        <img
+                          src={proofPreviewUrl}
+                          alt="Pratinjau bukti transfer"
+                          className="w-16 h-16 rounded-lg object-cover border border-slate-200"
+                        />
+                      </a>
+                    ) : null}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-slate-800 truncate" title={proofFile.name}>
+                        {proofFile.name}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {(proofFile.size / 1024).toFixed(0)} KB • JPG/PNG/WEBP/GIF, maks. 5 MB
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setProofFile(null)}
+                        className="mt-1 text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                      >
+                        Hapus foto
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-400">Bisa dilampirkan foto struk/transfer dari galeri atau kamera.</p>
+                )}
+              </div>
+            </div>
 
             {errorMessage && (
               <p className="flex items-center gap-1.5 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
@@ -189,15 +277,35 @@ export function ManualInfaqModal({ isOpen, student, batchLabel, onClose, onSubmi
               <p className="text-xs text-slate-400 italic">Belum ada transaksi manual.</p>
             ) : (
               <ul className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
-                {breakdown.manualEntries.map((entry) => (
+                {breakdown.manualEntries.map((entry) => {
+                  const proofUrl = getManualInfaqProofUrl(entry.proof_url || entry.proof_path);
+                  return (
                   <li key={entry.id} className="flex items-center justify-between gap-3 px-3 py-2">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold tabular-nums text-slate-900">{formatRupiah(entry.amount)}</p>
-                      <p className="text-[11px] text-slate-500 truncate">
-                        {formatDateDisplay(entry.transaction_date)}
-                        {entry.notes ? ` • ${entry.notes}` : ""}
-                        {entry.created_by ? ` • oleh ${entry.created_by}` : ""}
-                      </p>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {proofUrl ? (
+                        <a
+                          href={proofUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Lihat foto bukti"
+                          className="shrink-0"
+                        >
+                          <img
+                            src={proofUrl}
+                            alt="Bukti transfer"
+                            className="w-10 h-10 rounded-lg object-cover border border-slate-200"
+                          />
+                        </a>
+                      ) : null}
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold tabular-nums text-slate-900">{formatRupiah(entry.amount)}</p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {formatDateDisplay(entry.transaction_date)}
+                          {entry.notes ? ` • ${entry.notes}` : ""}
+                          {entry.created_by ? ` • oleh ${entry.created_by}` : ""}
+                          {!proofUrl ? " • tanpa bukti" : ""}
+                        </p>
+                      </div>
                     </div>
                     {canDeleteEntry(entry) ? (
                       <button
@@ -215,7 +323,8 @@ export function ManualInfaqModal({ isOpen, student, batchLabel, onClose, onSubmi
                       </span>
                     )}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
           </div>
