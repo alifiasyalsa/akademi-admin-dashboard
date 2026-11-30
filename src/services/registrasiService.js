@@ -120,8 +120,17 @@ export function toParticipant(register, reminderLogsMap = null, batchId = null, 
 
   const batchKey = batchId != null && batchId !== "" ? String(batchId) : "";
 
+  const registerId = register.id != null && register.id !== "" ? String(register.id) : "";
+  const cancelReason =
+    register.cancel_reason ||
+    register.cancelReason ||
+    register.reason ||
+    register.notes ||
+    "";
+
   return {
     id: batchKey ? `${batchKey}:${register.id || register.member_id || ""}` : String(register.id || register.member_id || ""),
+    registerId,
     memberId,
     batchId: batchKey,
     name,
@@ -135,6 +144,7 @@ export function toParticipant(register, reminderLogsMap = null, batchId = null, 
     regStatus,
     regStatusLabel,
     regStatusTone,
+    cancelReason: String(cancelReason || "").trim(),
     status,
     statusLabel,
     statusDetail,
@@ -142,6 +152,7 @@ export function toParticipant(register, reminderLogsMap = null, batchId = null, 
     actionLabel,
     reminderCount,
     lastRemindedAt: logRecord?.last_reminded_at || null,
+    canWithdraw: !["cancel", "delete", "confirm"].includes(regStatus) && Boolean(registerId),
   };
 }
 

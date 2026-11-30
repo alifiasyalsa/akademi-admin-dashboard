@@ -313,6 +313,34 @@ export const cmsApi = {
   },
 
   /**
+   * 9a. MUNDURKAN / BATALKAN PENDAFTARAN
+   * POST /v1/classes/registers/{register_id}/cancel
+   * Body umum CMS: { reason } (+ notes opsional). Setelah sukses status jadi `cancel`.
+   */
+  async cancelClassRegister(registerId, { reason = "", notes = "" } = {}) {
+    if (!registerId) throw new Error("ID registrasi tidak valid.");
+    const reasonText = String(reason || "").trim();
+    const payload = {
+      reason: reasonText,
+      cancel_reason: reasonText, // alias umum di CMS
+      status: "cancel",
+    };
+    const trimmedNotes = String(notes || "").trim();
+    if (trimmedNotes) payload.notes = trimmedNotes;
+
+    const res = await apiClient(`/classes/registers/${encodeURIComponent(registerId)}/cancel`, {
+      method: "POST",
+      body: payload,
+    });
+
+    // Cache registers basi setelah status berubah
+    for (const key of [...responseCache.keys()]) {
+      if (String(key).startsWith("registers:")) responseCache.delete(key);
+    }
+    return res;
+  },
+
+  /**
    * 9b. ANGGOTA KELAS (ROSTER)
    * GET /v1/classes/{class_id}/members → [{ id, fullname, nickname, gender, email, phone }]
    * Sumber utama daftar santri Workbench: tetap terisi walaupun presensi pekan belum diinput.

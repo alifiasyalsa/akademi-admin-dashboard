@@ -1,6 +1,6 @@
 import { MaterialIcon } from "../MaterialIcon.jsx";
 
-export function RegistrasiRow({ participant, onActionClick }) {
+export function RegistrasiRow({ participant, onActionClick, onWithdrawClick }) {
   const {
     id,
     name,
@@ -13,12 +13,14 @@ export function RegistrasiRow({ participant, onActionClick }) {
     regStatus,
     regStatusLabel,
     regStatusTone,
+    cancelReason,
     status,
     statusLabel,
     statusDetail,
     actionType,
     actionLabel,
     reminderCount = 0,
+    canWithdraw = false,
   } = participant;
   const contactCount = Number(reminderCount) || 0;
 
@@ -153,46 +155,75 @@ export function RegistrasiRow({ participant, onActionClick }) {
       {/* 7. Aksi */}
       <td className="py-space-md px-space-lg text-right">
         <div className="inline-flex flex-col items-end gap-1">
-          {status === "followup" ? (
-            <button
-              type="button"
-              onClick={() => onActionClick(participant)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-label-md text-label-md font-semibold transition-all active:scale-95 bg-amber-700 hover:bg-amber-800 text-white shadow-sm shadow-amber-200 cursor-pointer"
+          {regStatus === "cancel" ? (
+            <span
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-label-md text-label-md font-semibold bg-violet-50 text-violet-700 border border-violet-200"
+              title={cancelReason || "Sudah mengundurkan diri"}
             >
-              <MaterialIcon name="priority_high" className="text-[16px]" />
-              <span>Follow-up Mendesak</span>
-            </button>
-          ) : status === "reminded" ? (
-            <button
-              type="button"
-              onClick={() => onActionClick(participant)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-label-md text-label-md font-medium transition-all active:scale-95 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 shadow-sm cursor-pointer"
-            >
-              <MaterialIcon name="history" className="text-[16px] text-slate-500" />
-              <span>Kirim Ulang WA</span>
-            </button>
+              <MaterialIcon name="person_off" className="text-[16px]" />
+              <span>Sudah Mundur</span>
+            </span>
           ) : (
-            <button
-              type="button"
-              onClick={() => onActionClick(participant)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-label-md text-label-md font-semibold shadow-sm transition-all active:scale-95 bg-brand-600 hover:bg-brand-700 text-white shadow-brand-200 cursor-pointer"
-            >
-              <MaterialIcon name="chat" className="text-[16px]" />
-              <span>Kirim WA</span>
-            </button>
+            <>
+              {status === "followup" ? (
+                <button
+                  type="button"
+                  onClick={() => onActionClick(participant)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-label-md text-label-md font-semibold transition-all active:scale-95 bg-amber-700 hover:bg-amber-800 text-white shadow-sm shadow-amber-200 cursor-pointer"
+                >
+                  <MaterialIcon name="priority_high" className="text-[16px]" />
+                  <span>Follow-up Mendesak</span>
+                </button>
+              ) : status === "reminded" ? (
+                <button
+                  type="button"
+                  onClick={() => onActionClick(participant)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-label-md text-label-md font-medium transition-all active:scale-95 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 shadow-sm cursor-pointer"
+                >
+                  <MaterialIcon name="history" className="text-[16px] text-slate-500" />
+                  <span>Kirim Ulang WA</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onActionClick(participant)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-label-md text-label-md font-semibold shadow-sm transition-all active:scale-95 bg-brand-600 hover:bg-brand-700 text-white shadow-brand-200 cursor-pointer"
+                >
+                  <MaterialIcon name="chat" className="text-[16px]" />
+                  <span>Kirim WA</span>
+                </button>
+              )}
+              {canWithdraw && onWithdrawClick ? (
+                <button
+                  type="button"
+                  onClick={() => onWithdrawClick(participant)}
+                  title="Tandai mengundurkan diri di CMS"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold text-violet-700 bg-violet-50 hover:bg-violet-100 border border-violet-200 transition-colors cursor-pointer"
+                >
+                  <MaterialIcon name="person_off" className="text-[14px]" />
+                  <span>Mengundurkan Diri</span>
+                </button>
+              ) : null}
+            </>
           )}
-          <p
-            className={`text-[11px] font-semibold tabular-nums leading-none ${
-              contactCount === 0
-                ? "text-slate-400"
-                : contactCount >= 3
-                ? "text-amber-700"
-                : "text-slate-500"
-            }`}
-            title={`Total pengingat WA registrasi: ${contactCount}x`}
-          >
-            {contactCount === 0 ? "Belum dihubungi" : `Sudah dihubungi ${contactCount}x`}
-          </p>
+          {regStatus === "cancel" && cancelReason ? (
+            <p className="text-[11px] text-violet-600 max-w-[12rem] text-right leading-snug" title={cancelReason}>
+              {cancelReason}
+            </p>
+          ) : (
+            <p
+              className={`text-[11px] font-semibold tabular-nums leading-none ${
+                contactCount === 0
+                  ? "text-slate-400"
+                  : contactCount >= 3
+                  ? "text-amber-700"
+                  : "text-slate-500"
+              }`}
+              title={`Total pengingat WA registrasi: ${contactCount}x`}
+            >
+              {contactCount === 0 ? "Belum dihubungi" : `Sudah dihubungi ${contactCount}x`}
+            </p>
+          )}
         </div>
       </td>
     </tr>

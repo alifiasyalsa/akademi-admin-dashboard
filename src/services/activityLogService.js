@@ -23,6 +23,7 @@ export const ACTIVITY_LABELS = {
   "export.csv": { label: "Download CSV", icon: "download" },
   "role.update": { label: "Ubah Peran Akun", icon: "admin_panel_settings" },
   "role.delete": { label: "Hapus Peran Akun", icon: "person_remove" },
+  "registrasi.withdraw": { label: "Mundurkan Pendaftar", icon: "person_off" },
 };
 
 function toNullableNumber(value) {

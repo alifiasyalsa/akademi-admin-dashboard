@@ -31,6 +31,7 @@ const REGISTRASI_COLUMNS = [
   { header: "Tipe", value: (p) => p.tipe },
   { header: "Level", value: (p) => (p.level && p.level !== "-" ? p.level : "") },
   { header: "Kelas Rekomendasi", value: (p) => (p.kelas && p.kelas !== "none" ? p.kelas : "") },
+  { header: "Alasan Mundur", value: (p) => p.cancelReason || "" },
   { header: "Status Reminder", value: (p) => p.statusLabel },
   { header: "Jumlah Pengingat", value: (p) => p.reminderCount ?? 0 },
   { header: "Terakhir Diingatkan", value: (p) => (p.lastRemindedAt ? formatDateTimeDisplay(p.lastRemindedAt) : "") },
@@ -43,6 +44,7 @@ export function RegistrasiTable({
   loading = false,
   batchLabel = "Batch 14",
   onActionClick,
+  onWithdrawClick,
   onRefresh,
   onOpenTemplates,
 }) {
@@ -515,6 +517,7 @@ export function RegistrasiTable({
                   key={p.id}
                   participant={p}
                   onActionClick={onActionClick}
+                  onWithdrawClick={onWithdrawClick}
                 />
               ))}
             </tbody>

@@ -6,10 +6,12 @@ import { reminderTrackingService } from "../../services/reminderTrackingService.
 import { templateService, DEFAULT_TEMPLATES } from "../../services/templateService.js";
 import { buildWaMessage, openWhatsAppDirectly, cleanBatchLabel } from "../../services/waService.js";
 import { registrationMockData } from "../../data/registrationMock.js";
+import { activityLogService } from "../../services/activityLogService.js";
 import { RegistrasiSummaryGrid } from "./RegistrasiSummaryGrid.jsx";
 import { RegistrasiTable } from "./RegistrasiTable.jsx";
 import { RegistrasiGuidance } from "./RegistrasiGuidance.jsx";
 import { MessageTemplateModal } from "./MessageTemplateModal.jsx";
+import { WithdrawConfirmModal } from "./WithdrawConfirmModal.jsx";
 
 // Cache in-memory registrasi per batch (TTL: 30 menit)
 const REGISTRASI_CACHE_TTL = 30 * 60 * 1000;
@@ -184,6 +186,9 @@ export function RegistrasiView({
   const [templates, setTemplates] = useState(() =>
     DEFAULT_TEMPLATES.filter((t) => t.category === "registrasi")
   );
+  const [withdrawTarget, setWithdrawTarget] = useState(null);
+  const [withdrawSubmitting, setWithdrawSubmitting] = useState(false);
+  const [withdrawError, setWithdrawError] = useState("");
 
   const batchIds = useMemo(() => {
     if (Array.isArray(selectedBatchIds) && selectedBatchIds.length > 0) {
@@ -387,6 +392,54 @@ export function RegistrasiView({
     });
   }
 
+  function handleOpenWithdraw(participant) {
+    if (!participant?.canWithdraw) return;
+    setWithdrawError("");
+    setWithdrawTarget(participant);
+  }
+
+  async function handleConfirmWithdraw({ participant, reasonId, reasonLabel, notes, reasonPayload }) {
+    if (!participant?.registerId) {
+      setWithdrawError("ID registrasi CMS tidak ditemukan untuk santri ini.");
+      return;
+    }
+
+    setWithdrawSubmitting(true);
+    setWithdrawError("");
+    try {
+      await cmsApi.cancelClassRegister(participant.registerId, {
+        reason: reasonPayload || reasonLabel,
+        notes,
+      });
+
+      await activityLogService.log({
+        action: "registrasi.withdraw",
+        entityType: "class_register",
+        entityId: participant.registerId,
+        memberId: participant.memberId,
+        memberName: participant.name,
+        batchId: participant.batchId,
+        details: {
+          reason_id: reasonId,
+          reason: reasonLabel,
+          notes: notes || null,
+        },
+      });
+
+      setWithdrawTarget(null);
+      onShowToast?.({
+        icon: "person_off",
+        title: `${participant.name} ditandai mundur`,
+        subtitle: `Alasan: ${reasonLabel}${notes ? ` • ${notes}` : ""}`,
+      });
+      await loadRegistrasi({ force: true });
+    } catch (err) {
+      setWithdrawError(err?.message || "Gagal mengubah status di CMS. Coba lagi.");
+    } finally {
+      setWithdrawSubmitting(false);
+    }
+  }
+
   return (
     <div className="space-y-space-xl" id="registrasiTabView">
       {/* Status Sinkronisasi & Info Cache */}
@@ -427,6 +480,7 @@ export function RegistrasiView({
         loading={loading}
         classRecommendations={view.classOptions}
         onActionClick={handleSendWaRegistrasi}
+        onWithdrawClick={handleOpenWithdraw}
         onRefresh={handleRefresh}
         onOpenTemplates={() => setIsTemplateModalOpen(true)}
       />
@@ -442,6 +496,19 @@ export function RegistrasiView({
         templates={templates}
         onTemplatesChange={setTemplates}
         onShowToast={onShowToast}
+      />
+
+      <WithdrawConfirmModal
+        isOpen={Boolean(withdrawTarget)}
+        participant={withdrawTarget}
+        submitting={withdrawSubmitting}
+        errorMessage={withdrawError}
+        onClose={() => {
+          if (withdrawSubmitting) return;
+          setWithdrawTarget(null);
+          setWithdrawError("");
+        }}
+        onConfirm={handleConfirmWithdraw}
       />
     </div>
   );
