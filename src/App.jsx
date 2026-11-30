@@ -38,8 +38,14 @@ function toastCopy(action) {
   return { icon: "outgoing_mail", subtitle: "Template Pengingat WA" };
 }
 
+/** Email admin biasa yang diizinkan mengundurkan peserta (selain super_admin). */
+const WITHDRAW_ALLOWED_ADMIN_EMAILS = new Set(["adhistoteles@gmail.com"]);
+
 export default function App({ currentUser = null, currentRole = "admin", onSignOut }) {
   const isSuperAdmin = currentRole === "super_admin";
+  const canWithdrawParticipants =
+    isSuperAdmin ||
+    WITHDRAW_ALLOWED_ADMIN_EMAILS.has(String(currentUser?.email || "").trim().toLowerCase());
   const {
     data,
     loading,
@@ -383,6 +389,7 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
                 selectedBatchIds={selectedFilters.batchIds || []}
                 batchOptions={data.filters?.batches || []}
                 onPendingCountChange={setPendingRegistrasiCount}
+                canWithdrawParticipants={canWithdrawParticipants}
               />
             )}
           </div>

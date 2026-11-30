@@ -178,6 +178,7 @@ export function RegistrasiView({
   selectedBatchIds,
   batchOptions = [],
   onPendingCountChange,
+  canWithdrawParticipants = false,
 }) {
   const [loading, setLoading] = useState(false);
   const [lastSyncTime, setLastSyncTime] = useState("");
@@ -393,12 +394,24 @@ export function RegistrasiView({
   }
 
   function handleOpenWithdraw(participant) {
+    if (!canWithdrawParticipants) {
+      onShowToast?.({
+        icon: "lock",
+        title: "Akses terbatas",
+        subtitle: "Hanya Super Admin / admin yang diizinkan yang bisa mengundurkan peserta",
+      });
+      return;
+    }
     if (!participant?.canWithdraw) return;
     setWithdrawError("");
     setWithdrawTarget(participant);
   }
 
   async function handleConfirmWithdraw({ participant, reasonId, reasonLabel, notes, reasonPayload }) {
+    if (!canWithdrawParticipants) {
+      setWithdrawError("Akses ditolak: hanya Super Admin / admin yang diizinkan.");
+      return;
+    }
     if (!participant?.registerId) {
       setWithdrawError("ID registrasi CMS tidak ditemukan untuk santri ini.");
       return;
@@ -480,7 +493,7 @@ export function RegistrasiView({
         loading={loading}
         classRecommendations={view.classOptions}
         onActionClick={handleSendWaRegistrasi}
-        onWithdrawClick={handleOpenWithdraw}
+        onWithdrawClick={canWithdrawParticipants ? handleOpenWithdraw : undefined}
         onRefresh={handleRefresh}
         onOpenTemplates={() => setIsTemplateModalOpen(true)}
       />
