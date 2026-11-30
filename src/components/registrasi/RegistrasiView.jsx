@@ -342,6 +342,7 @@ export function RegistrasiView({
       message = templateService.interpolate(activeTemplate.content, {
         nama: participant.name || "Sahabat",
         batch: cleanBatchLabel(targetBatchLabel),
+        level: participant.level && participant.level !== "-" ? participant.level : "Belum ditentukan",
         rekomendasi_kelas:
           participant.kelas && participant.kelas !== "none" ? participant.kelas : "Belum ditentukan",
         tipe: participant.tipe || "Pendaftar",

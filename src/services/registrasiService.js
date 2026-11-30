@@ -37,7 +37,7 @@ function toTipe(registrationType) {
   return "Promoted";
 }
 
-/** Level dari class registration CMS (`class_type_name`). */
+/** Type kelas dari CMS (`class_type_name`), contoh: 1B, 3A. */
 function toLevel(register) {
   const raw =
     register?.class_type_name ||

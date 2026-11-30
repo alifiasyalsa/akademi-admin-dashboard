@@ -163,6 +163,7 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
       message = templateService.interpolate(activeTemplate.content, {
         nama: student.name || "Sahabat",
         batch: cleanBatchLabel(batchName),
+        level: student.classLevel && student.classLevel !== "Tanpa Level" ? student.classLevel : "Belum ditentukan",
         pekan: String(targetWeek),
         kehadiran_pekan_ini: student.presence?.label || "Tidak Hadir",
         skor_kehadiran: student.history?.score || "-",

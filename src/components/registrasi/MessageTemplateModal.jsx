@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { MaterialIcon } from "../MaterialIcon.jsx";
 import { templateService } from "../../services/templateService.js";
@@ -10,13 +10,15 @@ const SAMPLE_DATA = {
   registrasi: {
     nama: "Ahmad Fauzi",
     batch: "16",
-    rekomendasi_kelas: "Tahsin Lanjutan A (Sabtu)",
+    level: "1B",
+    rekomendasi_kelas: "T39A 1B",
     tipe: "Pendaftar Baru",
     status: "Belum Konfirmasi",
   },
   monitoring: {
     nama: "Ahmad Fauzi",
     batch: "16",
+    level: "1B",
     pekan: "3",
     kehadiran_pekan_ini: "Tidak Hadir",
     skor_kehadiran: "75%",
@@ -102,6 +104,17 @@ export function MessageTemplateModal({
   const [editContent, setEditContent] = useState("");
   const [isDefaultChecked, setIsDefaultChecked] = useState(false);
   const [saving, setSaving] = useState(false);
+  const contentTextareaRef = useRef(null);
+  const contentSelectionRef = useRef({ start: 0, end: 0 });
+
+  function saveContentSelection() {
+    const el = contentTextareaRef.current;
+    if (!el) return;
+    contentSelectionRef.current = {
+      start: el.selectionStart ?? 0,
+      end: el.selectionEnd ?? 0,
+    };
+  }
 
   // Filter template untuk status aktif
   const currentTemplates = useMemo(() => {
@@ -120,21 +133,29 @@ export function MessageTemplateModal({
     return currentTemplates.find((t) => t.is_default) || currentTemplates[0] || null;
   }, [currentTemplates, selectedTemplateId]);
 
+  function resetContentSelection(content = "") {
+    const end = String(content || "").length;
+    contentSelectionRef.current = { start: end, end };
+  }
+
   // Sinkronkan form editor langsung saat template aktif atau tab status berubah
   useEffect(() => {
     if (selectedTemplateId === "new") {
       setEditTitle("Template Baru");
       setEditContent("");
+      resetContentSelection("");
       setIsDefaultChecked(currentTemplates.length === 0);
     } else if (activeTemplate) {
       setSelectedTemplateId(activeTemplate.id);
       setEditTitle(activeTemplate.title || "");
       setEditContent(activeTemplate.content || "");
+      resetContentSelection(activeTemplate.content || "");
       setIsDefaultChecked(Boolean(activeTemplate.is_default));
     } else {
       setSelectedTemplateId("new");
       setEditTitle("Template Baru");
       setEditContent("");
+      resetContentSelection("");
       setIsDefaultChecked(true);
     }
   }, [activeTemplate?.id, activeStatusKey]);
@@ -145,6 +166,7 @@ export function MessageTemplateModal({
       ? [
           { key: "nama", label: "Nama Santri" },
           { key: "batch", label: "Batch Aktif" },
+          { key: "level", label: "Type Kelas (1B)" },
           { key: "rekomendasi_kelas", label: "Rekomendasi Kelas" },
           { key: "tipe", label: "Tipe Pendaftar" },
           { key: "status", label: "Status Pendaftaran" },
@@ -152,6 +174,7 @@ export function MessageTemplateModal({
       : [
           { key: "nama", label: "Nama Santri" },
           { key: "batch", label: "Batch Aktif" },
+          { key: "level", label: "Type Kelas (1B)" },
           { key: "pekan", label: "Pekan Ke" },
           { key: "kehadiran_pekan_ini", label: "Presensi Pekan Ini" },
           { key: "skor_kehadiran", label: "Skor Kehadiran" },
@@ -163,6 +186,7 @@ export function MessageTemplateModal({
     setSelectedTemplateId("new");
     setEditTitle("Template Varian Baru");
     setEditContent("");
+    resetContentSelection("");
     setIsDefaultChecked(currentTemplates.length === 0);
   }
 
@@ -170,11 +194,31 @@ export function MessageTemplateModal({
     setSelectedTemplateId(tmpl.id);
     setEditTitle(tmpl.title || "");
     setEditContent(tmpl.content || "");
+    resetContentSelection(tmpl.content || "");
     setIsDefaultChecked(Boolean(tmpl.is_default));
   }
 
   function insertVariable(varKey) {
-    setEditContent((prev) => prev + `{${varKey}}`);
+    const token = `{${varKey}}`;
+    const el = contentTextareaRef.current;
+    // Ambil posisi kursor terakhir (disimpan saat select/klik/ketik di textarea)
+    const { start: rawStart, end: rawEnd } = contentSelectionRef.current;
+
+    setEditContent((prev) => {
+      const start = Math.min(Math.max(0, rawStart ?? prev.length), prev.length);
+      const end = Math.min(Math.max(0, rawEnd ?? start), prev.length);
+      const next = prev.slice(0, start) + token + prev.slice(end);
+      const caret = start + token.length;
+
+      requestAnimationFrame(() => {
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(caret, caret);
+        contentSelectionRef.current = { start: caret, end: caret };
+      });
+
+      return next;
+    });
   }
 
   // Pratinjau teks WhatsApp dengan substitusi data contoh riil secara live
@@ -498,13 +542,15 @@ export function MessageTemplateModal({
                   <label className="block text-xs font-bold text-slate-700">
                     Sisipkan Variabel Sistem
                   </label>
-                  <span className="text-[10px] text-slate-400">Klik untuk menyisipkan</span>
+                  <span className="text-[10px] text-slate-400">Sisip di posisi kursor</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5 p-2 bg-slate-50 rounded-lg border border-slate-200">
                   {availableVariables.map((v) => (
                     <button
                       key={v.key}
                       type="button"
+                      // Cegah blur textarea sebelum posisi kursor tersimpan
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => insertVariable(v.key)}
                       className="px-2 py-1 rounded-md text-[11px] font-mono bg-surface hover:bg-brand-50 text-brand-600 border border-slate-200 hover:border-brand-300 shadow-2xs transition-all active:scale-95 cursor-pointer flex items-center gap-1"
                       title={v.label}
@@ -522,10 +568,18 @@ export function MessageTemplateModal({
                   Isi Pesan WhatsApp
                 </label>
                 <textarea
+                  ref={contentTextareaRef}
                   rows={9}
                   value={editContent}
-                  onChange={(e) => setEditContent(e.target.value)}
-                  placeholder="Ketik format pesan WhatsApp di sini..."
+                  onChange={(e) => {
+                    setEditContent(e.target.value);
+                    saveContentSelection();
+                  }}
+                  onSelect={saveContentSelection}
+                  onClick={saveContentSelection}
+                  onKeyUp={saveContentSelection}
+                  onBlur={saveContentSelection}
+                  placeholder="Ketik format pesan WhatsApp di sini... Letakkan kursor di mana saja, lalu klik variabel untuk menyisipkan."
                   className="w-full text-xs font-sans px-3.5 py-2.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand-600 bg-surface text-slate-900 leading-relaxed"
                 />
                 <p className="text-[11px] text-slate-400 mt-1">

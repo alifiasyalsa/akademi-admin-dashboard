@@ -23,6 +23,7 @@ Batch {batch} sudah mau dimulai nih 🤲
 Semoga Sahabat dimudahkan istiqamah belajar Qur’an 🌱
 
 Mimin izin ingatkan untuk segera memilih kelas lanjutan di batch ini yaa 😊
+Level kelas Sahabat: *{level}*
 Rekomendasi kelas Sahabat: *{rekomendasi_kelas}*
 
 Klik di sini untuk pilih jadwal kelas:
@@ -37,7 +38,7 @@ Klik di sini untuk pilih jadwal kelas:
     category: "registrasi",
     status_key: "wait",
     title: "Follow-up Slot Terbatas",
-    content: `Kak {nama}, sisa kuota halaqah tersisa 2 kursi lagi nih untuk kelas *{rekomendasi_kelas}* di Batch {batch} 🏃‍♂️💨
+    content: `Kak {nama}, sisa kuota halaqah tersisa 2 kursi lagi nih untuk kelas *{rekomendasi_kelas}* (Level *{level}*) di Batch {batch} 🏃‍♂️💨
 
 Yuk segera amankan jadwal pilihanmu sebelum terisi pendaftar lain yaa!
 Pilih di sini: 👉 https://qbest.id/Pilih-Kelas`,
@@ -51,6 +52,7 @@ Pilih di sini: 👉 https://qbest.id/Pilih-Kelas`,
     content: `Assalamualaikum Kak {nama} 📖✨
 
 Mimin izin menginfokan bahwa pendaftaran Akademi QuranBest Batch {batch} masih menunggu penyelesaian pembayaran yaa 😊
+Level kelas Sahabat: *{level}*
 Yuk segera selesaikan pembayarannya agar kuota kursi belajar Sahabat aman dan tidak terisi oleh pendaftar lain ✨
 
 Klik di sini untuk info tagihan & cara pembayaran 👇
@@ -68,6 +70,7 @@ Klik di sini untuk info tagihan & cara pembayaran 👇
     content: `Assalamualaikum Kak {nama} 📖✨
 
 Mimin izin konfirmasi terkait pendaftaran Akademi QuranBest Batch {batch} 🤲
+Level kelas Sahabat: *{level}*
 Masa konfirmasi pemilihan kelas Sahabat tercatat telah melewati batas waktu. Apakah Sahabat masih berminat melanjutkan belajar di batch ini?
 
 Mohon konfirmasinya yaa agar kursi belajar Sahabat dapat kami bantu amankan sebelum dialihkan ke pendaftar lain 😊✨
@@ -100,7 +103,7 @@ Jika berkenan melanjutkan, Mimin siap bantu proses kembali yaa 😊🤲`,
 
 Semoga Sahabat selalu dalam lindungan Allah Ta'ala 🌱
 
-Mimin izin konfirmasi kehadiran di kelas Akademi QuranBest Batch {batch}. Mimin perhatikan Kak {nama} tercatat *{kehadiran_pekan_ini}* di sesi pertemuan pekan ke-{pekan} 🤲
+Mimin izin konfirmasi kehadiran di kelas Akademi QuranBest Batch {batch} (Level *{level}*). Mimin perhatikan Kak {nama} tercatat *{kehadiran_pekan_ini}* di sesi pertemuan pekan ke-{pekan} 🤲
 
 Apakah ada kendala yang dihadapi? Jika membutuhkan rekaman materi atau konsultasi jadwal, silakan kabari Mimin yaa 😊
 
@@ -116,6 +119,7 @@ Apakah ada kendala yang dihadapi? Jika membutuhkan rekaman materi atau konsultas
     content: `Assalamualaikum Kak {nama} 📖✨
 
 Batch {batch} sudah mulai berjalan nih 🤲
+Level kelas Sahabat: *{level}*
 Semoga Sahabat dimudahkan istiqamah belajar Qur’an 🌱
 
 Mimin izin ingatkan untuk infaq komitmen pekanan sebesar *{nominal_infaq}* ({status_infaq}) yaa 😊

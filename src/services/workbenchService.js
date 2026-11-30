@@ -474,7 +474,11 @@ export function buildWorkbenchViewModel({
       batchNo,
       classId: group.cls?.id ? String(group.cls.id) : "",
       className: group.cls?.name || item.class_name || "",
-      classLevel: group.cls?.class_type?.name || item.class_type?.name || "Tanpa Level",
+      classLevel:
+        group.cls?.class_type?.name ||
+        item.class_type_name ||
+        item.class_type?.name ||
+        "Tanpa Level",
       classDay: group.schedule?.label || null,
       name: memberName,
       initials: getInitials(memberName),

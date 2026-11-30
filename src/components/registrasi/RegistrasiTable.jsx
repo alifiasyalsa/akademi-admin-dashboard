@@ -23,6 +23,29 @@ const TIPE_OPTIONS = [
   { id: "New", label: "New" },
 ];
 
+/** Filter kolom Aksi berdasarkan jumlah kali dihubungi (reminderCount). */
+const CONTACT_OPTIONS = [
+  { id: "all", label: "Semua" },
+  { id: "never", label: "Belum dihubungi" },
+  { id: "1", label: "Dihubungi 1x" },
+  { id: "2", label: "Dihubungi 2x" },
+  { id: "3plus", label: "Dihubungi ≥3x" },
+];
+
+function getContactCount(participant) {
+  return Number(participant?.reminderCount) || 0;
+}
+
+function matchesContactFilter(participant, selectedContact) {
+  if (selectedContact === "all") return true;
+  const count = getContactCount(participant);
+  if (selectedContact === "never") return count === 0;
+  if (selectedContact === "1") return count === 1;
+  if (selectedContact === "2") return count === 2;
+  if (selectedContact === "3plus") return count >= 3;
+  return true;
+}
+
 const REGISTRASI_COLUMNS = [
   { header: "Nama", value: (p) => p.name },
   { header: "No. HP", value: (p) => p.phone },
@@ -51,6 +74,7 @@ export function RegistrasiTable({
   const [activeTab, setActiveTab] = useState("all");
   const [selectedClass, setSelectedClass] = useState("all");
   const [selectedTipe, setSelectedTipe] = useState("all");
+  const [selectedContact, setSelectedContact] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -78,7 +102,10 @@ export function RegistrasiTable({
       // 2. Filter Tipe Pendaftar (Promoted / Stay / New)
       if (selectedTipe !== "all" && p.tipe !== selectedTipe) return false;
 
-      // 3. Filter Rekomendasi Kelas
+      // 3. Filter Aksi: belum / sudah dihubungi berapa kali
+      if (!matchesContactFilter(p, selectedContact)) return false;
+
+      // 4. Filter Rekomendasi Kelas
       if (selectedClass !== "all") {
         if (selectedClass === "none") {
           if (p.kelas && p.kelas !== "none") return false;
@@ -87,7 +114,7 @@ export function RegistrasiTable({
         }
       }
 
-      // 4. Filter Pencarian Nama / Nomor HP / Email / Level
+      // 5. Filter Pencarian Nama / Nomor HP / Email / Level
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase().trim();
         const matchesName = p.name?.toLowerCase().includes(query);
@@ -100,7 +127,7 @@ export function RegistrasiTable({
 
       return true;
     });
-  }, [participants, activeTab, selectedTipe, selectedClass, searchQuery]);
+  }, [participants, activeTab, selectedTipe, selectedContact, selectedClass, searchQuery]);
 
   // Kalkulasi Paginasi Client-Side yang Ringan & Cepat
   const totalItems = filteredParticipants.length;
@@ -132,21 +159,26 @@ export function RegistrasiTable({
   // Reset ke halaman 1 saat filter atau pencarian berubah
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeTab, selectedTipe, selectedClass, searchQuery]);
+  }, [activeTab, selectedTipe, selectedContact, selectedClass, searchQuery]);
 
   function handleExportCsv() {
     const tabLabel = TAB_LABELS[activeTab] || activeTab;
     const tipeLabel = selectedTipe !== "all" ? selectedTipe : null;
+    const contactLabel =
+      selectedContact !== "all"
+        ? CONTACT_OPTIONS.find((opt) => opt.id === selectedContact)?.label || selectedContact
+        : null;
     const classLabel =
       selectedClass !== "all" ? classRecommendations.find((opt) => opt.id === selectedClass)?.label || selectedClass : null;
     downloadCsv({
-      fileParts: ["registrasi", batchLabel, tabLabel, tipeLabel, classLabel, searchQuery && `cari-${searchQuery}`],
+      fileParts: ["registrasi", batchLabel, tabLabel, tipeLabel, contactLabel, classLabel, searchQuery && `cari-${searchQuery}`],
       rows: filteredParticipants,
       columns: REGISTRASI_COLUMNS,
       context: {
         tab: "registrasi",
         filter: tabLabel,
         tipe: tipeLabel,
+        contact: contactLabel,
         class: classLabel,
         search: searchQuery || null,
       },
@@ -156,6 +188,7 @@ export function RegistrasiTable({
   function handleReset() {
     setActiveTab("all");
     setSelectedTipe("all");
+    setSelectedContact("all");
     setSelectedClass("all");
     setSearchQuery("");
     setCurrentPage(1);
@@ -183,6 +216,19 @@ export function RegistrasiTable({
       if (p.tipe === "Promoted") counts.Promoted += 1;
       else if (p.tipe === "Stay") counts.Stay += 1;
       else if (p.tipe === "New") counts.New += 1;
+    });
+    return counts;
+  }, [participants]);
+
+  // Hitungan filter Aksi (belum / sudah dihubungi Nx) dari dataset aktif
+  const contactCounts = useMemo(() => {
+    const counts = { all: participants.length, never: 0, "1": 0, "2": 0, "3plus": 0 };
+    participants.forEach((p) => {
+      const count = getContactCount(p);
+      if (count === 0) counts.never += 1;
+      else if (count === 1) counts["1"] += 1;
+      else if (count === 2) counts["2"] += 1;
+      else counts["3plus"] += 1;
     });
     return counts;
   }, [participants]);
@@ -428,7 +474,7 @@ export function RegistrasiTable({
       </div>
 
       {/* Filter Tipe: Promoted / Stay / New */}
-      <div className="px-3 sm:px-5 pb-2.5 flex items-center gap-1.5 flex-nowrap overflow-x-auto border-b border-slate-200 bg-surface">
+      <div className="px-3 sm:px-5 pb-2 flex items-center gap-1.5 flex-nowrap overflow-x-auto border-b border-slate-100 bg-surface">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1 shrink-0">
           Tipe
         </span>
@@ -461,6 +507,42 @@ export function RegistrasiTable({
         })}
       </div>
 
+      {/* Filter Aksi: belum dihubungi / sudah dihubungi berapa kali */}
+      <div className="px-3 sm:px-5 pb-2.5 flex items-center gap-1.5 flex-nowrap overflow-x-auto border-b border-slate-200 bg-surface">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1 shrink-0">
+          Aksi
+        </span>
+        {CONTACT_OPTIONS.map((opt) => {
+          const isActive = selectedContact === opt.id;
+          const count = contactCounts[opt.id] ?? 0;
+          const activeTone =
+            opt.id === "never"
+              ? "bg-slate-700 text-white border-slate-700"
+              : opt.id === "1"
+              ? "bg-brand-600 text-white border-brand-600"
+              : opt.id === "2"
+              ? "bg-sky-700 text-white border-sky-700"
+              : opt.id === "3plus"
+              ? "bg-amber-700 text-white border-amber-700"
+              : "bg-slate-800 text-white border-slate-800";
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setSelectedContact(opt.id)}
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition-all cursor-pointer flex items-center gap-1 shrink-0 ${
+                isActive
+                  ? activeTone
+                  : "bg-surface text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              <span>{opt.label}</span>
+              <span className={isActive ? "text-white/80" : "text-slate-400"}>({count})</span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* 2. Table / Empty State View */}
       {filteredParticipants.length === 0 ? (
         <div className="p-12 text-center">
@@ -468,7 +550,9 @@ export function RegistrasiTable({
             <MaterialIcon name="task_alt" className="text-[32px]" />
           </div>
           <h3 className="font-headline-md text-headline-md font-bold text-slate-900 mb-1">
-            {activeTab === "pending"
+            {selectedContact !== "all"
+              ? "Tidak ada santri sesuai filter aksi"
+              : activeTab === "pending"
               ? "Tidak ada peserta yang belum bayar 🎉"
               : activeTab === "not_confirm"
               ? "Tidak ada peserta yang lewat batas konfirmasi 🎉"
@@ -479,7 +563,9 @@ export function RegistrasiTable({
               : "Semua peserta telah terkelola dengan baik 🎉"}
           </h3>
           <p className="font-body-md text-body-md text-slate-500 max-w-md mx-auto">
-            {activeTab === "pending"
+            {selectedContact !== "all"
+              ? `Tidak ada pendaftar ${batchLabel} dengan status "${CONTACT_OPTIONS.find((o) => o.id === selectedContact)?.label || selectedContact}".`
+              : activeTab === "pending"
               ? `Tidak ada pendaftar ${batchLabel} yang berstatus pending pembayaran saat ini.`
               : activeTab === "not_confirm"
               ? `Seluruh pendaftar ${batchLabel} telah mengonfirmasi keikutsertaan tepat waktu.`

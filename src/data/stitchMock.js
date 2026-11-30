@@ -55,7 +55,7 @@ export const stitchMock = {
     ],
     byLevel: [
       {
-        level: "Tahsin Lanjutan",
+        level: "3A",
         students: 20,
         hadir: 19,
         tidakHadir: 1,
@@ -66,7 +66,7 @@ export const stitchMock = {
         share: "47.6%",
       },
       {
-        level: "Tahsin Dasar",
+        level: "1B",
         students: 14,
         hadir: 12,
         tidakHadir: 2,
@@ -77,7 +77,7 @@ export const stitchMock = {
         share: "33.3%",
       },
       {
-        level: "Tahfiz Juz 30",
+        level: "Tahfidz 1",
         students: 8,
         hadir: 7,
         tidakHadir: 1,
