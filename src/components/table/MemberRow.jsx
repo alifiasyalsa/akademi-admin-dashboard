@@ -190,9 +190,9 @@ function ActionCell({ student, onSendWa, canSendInfaqWa = false }) {
       return (
         <span
           className="inline-flex items-center gap-1 px-3 py-1 rounded-lg font-label-md text-label-md cursor-default bg-slate-50 text-slate-500 border border-slate-200 font-semibold"
-          title="Pengingat WA infaq hanya bisa dikirim oleh Super Admin"
+          title="Pengingat WA infaq hanya bisa dikirim oleh akun yang diizinkan"
         >
-          <MaterialIcon name="lock" className="text-[16px]" /> Infaq (Super Admin)
+          <MaterialIcon name="lock" className="text-[16px]" /> Infaq (Terkunci)
         </span>
       );
     }
@@ -211,8 +211,8 @@ function ActionCell({ student, onSendWa, canSendInfaqWa = false }) {
     <div className="flex flex-col items-end gap-1">
       <WaActionButton student={student} action={action} onSendWa={onSendWa} />
       {lockedInfaq && action.waType !== "infaq" && (
-        <span className="text-[10px] font-semibold text-slate-400" title="Pengingat WA infaq hanya Super Admin">
-          Infaq: Super Admin
+        <span className="text-[10px] font-semibold text-slate-400" title="Pengingat WA infaq hanya akun yang diizinkan">
+          Infaq: Terkunci
         </span>
       )}
     </div>

@@ -41,11 +41,16 @@ function toastCopy(action) {
 /** Email admin biasa yang diizinkan mengundurkan peserta (selain super_admin). */
 const WITHDRAW_ALLOWED_ADMIN_EMAILS = new Set(["adhistoteles@gmail.com"]);
 
+/** Email admin biasa yang diizinkan kirim WA infaq (selain super_admin). */
+const INFAQ_WA_ALLOWED_ADMIN_EMAILS = new Set(["quranbestakademi@gmail.com"]);
+
 export default function App({ currentUser = null, currentRole = "admin", onSignOut }) {
   const isSuperAdmin = currentRole === "super_admin";
+  const currentEmail = String(currentUser?.email || "").trim().toLowerCase();
   const canWithdrawParticipants =
-    isSuperAdmin ||
-    WITHDRAW_ALLOWED_ADMIN_EMAILS.has(String(currentUser?.email || "").trim().toLowerCase());
+    isSuperAdmin || WITHDRAW_ALLOWED_ADMIN_EMAILS.has(currentEmail);
+  const canSendInfaqWa =
+    isSuperAdmin || INFAQ_WA_ALLOWED_ADMIN_EMAILS.has(currentEmail);
   const {
     data,
     loading,
@@ -128,11 +133,11 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
   }, []);
 
   async function handleSendWa(student, action) {
-    if (action?.waType === "infaq" && !isSuperAdmin) {
+    if (action?.waType === "infaq" && !canSendInfaqWa) {
       setToast({
         icon: "lock",
         title: "WA Infaq terkunci",
-        subtitle: "Hanya Super Admin yang dapat mengirim pengingat infaq",
+        subtitle: "Akun ini tidak diizinkan mengirim pengingat WA infaq",
       });
       window.setTimeout(() => setToast(null), 2800);
       return;
@@ -369,7 +374,7 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
                   onTabChange={setActiveTab}
                   onSearchChange={setSearchQuery}
                   onSendWa={handleSendWa}
-                  canSendInfaqWa={isSuperAdmin}
+                  canSendInfaqWa={canSendInfaqWa}
                   onManualInfaq={isSuperAdmin ? (student) => setManualInfaqRowKey(student.rowKey) : undefined}
                   onOpenManualInfaqHistory={isSuperAdmin ? () => setIsManualInfaqHistoryOpen(true) : undefined}
                   onRefresh={handleRefresh}
