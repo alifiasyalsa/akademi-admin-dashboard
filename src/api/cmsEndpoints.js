@@ -314,22 +314,31 @@ export const cmsApi = {
 
   /**
    * 9a. MUNDURKAN / BATALKAN PENDAFTARAN
-   * POST /v1/classes/registers/{register_id}/cancel
-   * Body umum CMS: { reason } (+ notes opsional). Setelah sukses status jadi `cancel`.
+   * DELETE /v1/classes/registers/{register_id}
+   * Body wajib: { reason }. Opsional: { status: "cancel" } agar CMS menandai mundur.
+   *
+   * Catatan temuan API:
+   * - POST /classes/registers/{id}/cancel membalas "Pengunduran diri berhasil" tapi status tetap wait.
+   * - DELETE + { reason } yang benar-benar mengubah data (biasanya jadi status `delete`).
    */
-  async cancelClassRegister(registerId, { reason = "", notes = "" } = {}) {
+  async cancelClassRegister(registerId, { reason = "", notes = "", status = "cancel" } = {}) {
     if (!registerId) throw new Error("ID registrasi tidak valid.");
     const reasonText = String(reason || "").trim();
+    if (!reasonText) throw new Error("Alasan pengunduran diri wajib diisi.");
+
     const payload = {
       reason: reasonText,
-      cancel_reason: reasonText, // alias umum di CMS
-      status: "cancel",
+      status: status || "cancel",
     };
     const trimmedNotes = String(notes || "").trim();
-    if (trimmedNotes) payload.notes = trimmedNotes;
+    if (trimmedNotes) {
+      payload.notes = trimmedNotes;
+      // beberapa response CMS menyimpan catatan di field reason saja
+      payload.reason = `${reasonText}${trimmedNotes ? ` — ${trimmedNotes}` : ""}`;
+    }
 
-    const res = await apiClient(`/classes/registers/${encodeURIComponent(registerId)}/cancel`, {
-      method: "POST",
+    const res = await apiClient(`/classes/registers/${encodeURIComponent(registerId)}`, {
+      method: "DELETE",
       body: payload,
     });
 

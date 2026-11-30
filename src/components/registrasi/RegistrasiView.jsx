@@ -429,8 +429,8 @@ export function RegistrasiView({
       setWithdrawTarget(null);
       onShowToast?.({
         icon: "person_off",
-        title: `${participant.name} ditandai mundur`,
-        subtitle: `Alasan: ${reasonLabel}${notes ? ` • ${notes}` : ""}`,
+        title: `${participant.name} ditandai mundur di CMS`,
+        subtitle: `Alasan: ${reasonLabel}${notes ? ` • ${notes}` : ""} • Cek tab Mundur/Dibatalkan`,
       });
       await loadRegistrasi({ force: true });
     } catch (err) {

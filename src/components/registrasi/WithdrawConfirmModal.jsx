@@ -65,7 +65,7 @@ export function WithdrawConfirmModal({
                 Mengundurkan Diri
               </h3>
               <p className="font-body-sm text-body-sm text-slate-500 truncate">
-                Status CMS akan diubah menjadi cancel
+                Data pendaftaran di CMS akan ikut diubah
               </p>
             </div>
           </div>
@@ -83,7 +83,8 @@ export function WithdrawConfirmModal({
           <p className="font-body-md text-body-md text-slate-700 leading-relaxed">
             Tandai{" "}
             <strong className="text-slate-900 font-semibold">{participant.name}</strong> sebagai
-            mengundurkan diri / tidak jadi ikut. Pilih alasan dulu sebelum menyimpan ke CMS.
+            mengundurkan diri / tidak jadi ikut. Status di CMS akan berubah (bukan hanya di
+            dashboard). Pilih alasan dulu sebelum menyimpan.
           </p>
 
           <div className="space-y-2">

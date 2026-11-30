@@ -155,13 +155,13 @@ export function RegistrasiRow({ participant, onActionClick, onWithdrawClick }) {
       {/* 7. Aksi */}
       <td className="py-space-md px-space-lg text-right">
         <div className="inline-flex flex-col items-end gap-1">
-          {regStatus === "cancel" ? (
+          {regStatus === "cancel" || regStatus === "delete" ? (
             <span
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-label-md text-label-md font-semibold bg-violet-50 text-violet-700 border border-violet-200"
-              title={cancelReason || "Sudah mengundurkan diri"}
+              title={cancelReason || (regStatus === "delete" ? "Dibatalkan admin" : "Sudah mengundurkan diri")}
             >
               <MaterialIcon name="person_off" className="text-[16px]" />
-              <span>Sudah Mundur</span>
+              <span>{regStatus === "delete" ? "Dibatalkan" : "Sudah Mundur"}</span>
             </span>
           ) : (
             <>
@@ -206,7 +206,7 @@ export function RegistrasiRow({ participant, onActionClick, onWithdrawClick }) {
               ) : null}
             </>
           )}
-          {regStatus === "cancel" && cancelReason ? (
+          {(regStatus === "cancel" || regStatus === "delete") && cancelReason ? (
             <p className="text-[11px] text-violet-600 max-w-[12rem] text-right leading-snug" title={cancelReason}>
               {cancelReason}
             </p>
