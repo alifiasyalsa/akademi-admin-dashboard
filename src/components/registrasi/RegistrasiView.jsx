@@ -370,27 +370,45 @@ export function RegistrasiView({
       return;
     }
 
-    // 4. Simpan aktivitas reminder ke Cloud Database Supabase
-    reminderTrackingService
-      .recordReminder({
-        domain: "registrasi",
-        memberId: participant.memberId || participant.id,
-        contextId: `batch_${targetBatch}`,
-        memberName: participant.name,
-        memberPhone: phone,
-        batchId: targetBatch ? Number(targetBatch) : null,
-        classId: null,
-        notes: activeTemplate?.title || "Pengingat pendaftaran",
-        currentCount: participant.reminderCount || 0,
-      })
-      .then(() => {
-        loadRegistrasi({ force: true });
+    const memberId = String(participant.memberId || "").trim();
+    if (!memberId) {
+      onShowToast?.({
+        icon: "error",
+        title: `Gagal mencatat pengingat: ${participant.name}`,
+        subtitle: "member_id santri tidak ditemukan, hitungan dihubungi tidak bisa diupdate",
       });
+      return;
+    }
+
+    // 4. Simpan aktivitas reminder ke Cloud Database Supabase
+    // Count dihitung ulang dari DB agar tidak macet di 1x saat kirim ulang
+    const saved = await reminderTrackingService.recordReminder({
+      domain: "registrasi",
+      memberId,
+      contextId: `batch_${targetBatch}`,
+      memberName: participant.name,
+      memberPhone: phone,
+      batchId: targetBatch ? Number(targetBatch) : null,
+      classId: null,
+      notes: activeTemplate?.title || "Pengingat pendaftaran",
+      currentCount: participant.reminderCount || 0,
+    });
+
+    await loadRegistrasi({ force: true });
+
+    if (!saved) {
+      onShowToast?.({
+        icon: "warning",
+        title: `WhatsApp terbuka: ${participant.name}`,
+        subtitle: "Pesan terkirim ke WA, tapi pencatatan hitungan dihubungi gagal tersimpan",
+      });
+      return;
+    }
 
     onShowToast?.({
       icon: "event_available",
       title: `WhatsApp Terkirim: ${participant.name}`,
-      subtitle: `Menggunakan "${activeTemplate?.title || "Template Resmi"}" • Tercatat di Supabase`,
+      subtitle: `Dihubungi ${saved.reminder_count || (participant.reminderCount || 0) + 1}x • "${activeTemplate?.title || "Template Resmi"}"`,
     });
   }
 

@@ -43,6 +43,13 @@ create policy "super admin insert manual infaq" on public.manual_infaq_transacti
   for insert to authenticated
   with check (public.is_super_admin() and amount > 0 and created_by_id = auth.uid());
 
+drop policy if exists "authenticated update manual infaq" on public.manual_infaq_transactions;
+drop policy if exists "super admin update manual infaq" on public.manual_infaq_transactions;
+create policy "super admin update manual infaq" on public.manual_infaq_transactions
+  for update to authenticated
+  using (public.is_super_admin())
+  with check (public.is_super_admin() and amount > 0);
+
 drop policy if exists "authenticated delete manual infaq" on public.manual_infaq_transactions;
 drop policy if exists "delete own manual infaq or super admin" on public.manual_infaq_transactions;
 drop policy if exists "super admin delete manual infaq" on public.manual_infaq_transactions;

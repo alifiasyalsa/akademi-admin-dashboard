@@ -3,6 +3,7 @@ import { MaterialIcon } from "../MaterialIcon.jsx";
 import { getManualInfaqProofUrl, manualInfaqService } from "../../services/manualInfaqService.js";
 import { downloadCsv } from "../../services/csvExport.js";
 import { formatDateDisplay, formatDateTimeDisplay, formatRupiah } from "../../services/formatters.js";
+import { ManualInfaqEditForm } from "./ManualInfaqEditForm.jsx";
 
 const HISTORY_CSV_COLUMNS = [
   { header: "Tanggal Transaksi", value: (r) => r.transaction_date || "" },
@@ -23,6 +24,8 @@ export function ManualInfaqHistoryModal({
   batchOptions = [],
   onClose,
   onDelete,
+  onUpdate,
+  canEditEntry = () => true,
   canDeleteEntry = () => true,
 }) {
   const [rows, setRows] = useState([]);
@@ -30,6 +33,7 @@ export function ManualInfaqHistoryModal({
   const [errorMessage, setErrorMessage] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [deletingId, setDeletingId] = useState(null);
+  const [editingId, setEditingId] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   const batchLabelById = useMemo(() => {
@@ -50,6 +54,7 @@ export function ManualInfaqHistoryModal({
     let active = true;
     setLoading(true);
     setErrorMessage("");
+    setEditingId(null);
     manualInfaqService
       .fetchRecent({ batchIds, limit: 500 })
       .then((data) => active && setRows(data))
@@ -94,11 +99,24 @@ export function ManualInfaqHistoryModal({
         await manualInfaqService.remove(entry);
       }
       setRows((prev) => prev.filter((row) => row.id !== entry.id));
+      if (editingId === entry.id) setEditingId(null);
     } catch (err) {
       setErrorMessage(err?.message || "Gagal menghapus transaksi.");
     } finally {
       setDeletingId(null);
     }
+  }
+
+  async function handleSaveEdit(entry, patch) {
+    setErrorMessage("");
+    let updated;
+    if (onUpdate) {
+      updated = await onUpdate(entry, patch);
+    } else {
+      updated = await manualInfaqService.update(entry, patch);
+    }
+    setRows((prev) => prev.map((row) => (row.id === entry.id ? { ...row, ...updated } : row)));
+    setEditingId(null);
   }
 
   function handleDownloadCsv() {
@@ -206,60 +224,82 @@ export function ManualInfaqHistoryModal({
               {filteredRows.map((row) => {
                 const batchLabel = batchLabelById.get(String(row.batch_id)) || `Batch ${row.batch_id}`;
                 const proofUrl = getManualInfaqProofUrl(row.proof_url || row.proof_path);
+                const isEditing = editingId === row.id;
                 return (
-                  <li key={row.id} className="flex items-start gap-3 px-3 py-2.5">
-                    {proofUrl ? (
-                      <a
-                        href={proofUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Lihat foto bukti"
-                        className="shrink-0"
-                      >
-                        <img
-                          src={proofUrl}
-                          alt="Bukti transfer"
-                          className="w-10 h-10 rounded-lg object-cover border border-slate-200"
-                        />
-                      </a>
-                    ) : (
-                      <div className="w-7 h-7 rounded-lg bg-brand-50 border border-brand-200 flex items-center justify-center text-brand-600 shrink-0">
-                        <MaterialIcon name="payments" className="text-[16px]" />
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm text-slate-900">
-                        <span className="font-semibold">{row.member_name || `Member #${row.member_id}`}</span>
-                        <span className="text-slate-500"> • {batchLabel}</span>
-                      </p>
-                      <p className="text-[11px] text-slate-500 truncate">
-                        {formatDateDisplay(row.transaction_date)}
-                        {row.notes ? ` • ${row.notes}` : ""}
-                        {row.created_by ? ` • oleh ${row.created_by}` : ""}
-                        {proofUrl ? " • ada bukti" : ""}
-                      </p>
-                    </div>
-                    <div className="text-right shrink-0 flex items-start gap-1.5">
-                      <div>
-                        <p className="text-sm font-semibold tabular-nums text-slate-900">{formatRupiah(row.amount)}</p>
-                        <p className="text-[11px] text-slate-400 tabular-nums">{formatDateTimeDisplay(row.created_at)}</p>
-                      </div>
-                      {canDeleteEntry(row) ? (
-                        <button
-                          type="button"
-                          title="Hapus transaksi"
-                          disabled={deletingId === row.id}
-                          onClick={() => handleDelete(row)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
+                  <li key={row.id} className="px-3 py-2.5 space-y-2">
+                    <div className="flex items-start gap-3">
+                      {proofUrl ? (
+                        <a
+                          href={proofUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Lihat foto bukti"
+                          className="shrink-0"
                         >
-                          <MaterialIcon name={deletingId === row.id ? "hourglass_top" : "delete"} className="text-[18px]" />
-                        </button>
+                          <img
+                            src={proofUrl}
+                            alt="Bukti transfer"
+                            className="w-10 h-10 rounded-lg object-cover border border-slate-200"
+                          />
+                        </a>
                       ) : (
-                        <span title="Hanya pembuat transaksi atau super admin yang bisa menghapus" className="p-1.5 text-slate-300">
-                          <MaterialIcon name="lock" className="text-[18px]" />
-                        </span>
+                        <div className="w-7 h-7 rounded-lg bg-brand-50 border border-brand-200 flex items-center justify-center text-brand-600 shrink-0">
+                          <MaterialIcon name="payments" className="text-[16px]" />
+                        </div>
                       )}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm text-slate-900">
+                          <span className="font-semibold">{row.member_name || `Member #${row.member_id}`}</span>
+                          <span className="text-slate-500"> • {batchLabel}</span>
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {formatDateDisplay(row.transaction_date)}
+                          {row.notes ? ` • ${row.notes}` : ""}
+                          {row.created_by ? ` • oleh ${row.created_by}` : ""}
+                          {proofUrl ? " • ada bukti" : " • tanpa bukti"}
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0 flex items-start gap-1">
+                        <div>
+                          <p className="text-sm font-semibold tabular-nums text-slate-900">{formatRupiah(row.amount)}</p>
+                          <p className="text-[11px] text-slate-400 tabular-nums">{formatDateTimeDisplay(row.created_at)}</p>
+                        </div>
+                        {canEditEntry(row) ? (
+                          <button
+                            type="button"
+                            title="Edit transaksi / bukti TF"
+                            disabled={isEditing}
+                            onClick={() => setEditingId(row.id)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 transition-colors cursor-pointer disabled:opacity-40"
+                          >
+                            <MaterialIcon name="edit" className="text-[18px]" />
+                          </button>
+                        ) : null}
+                        {canDeleteEntry(row) ? (
+                          <button
+                            type="button"
+                            title="Hapus transaksi"
+                            disabled={deletingId === row.id}
+                            onClick={() => handleDelete(row)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <MaterialIcon name={deletingId === row.id ? "hourglass_top" : "delete"} className="text-[18px]" />
+                          </button>
+                        ) : (
+                          <span title="Hanya super admin yang bisa menghapus" className="p-1.5 text-slate-300">
+                            <MaterialIcon name="lock" className="text-[18px]" />
+                          </span>
+                        )}
+                      </div>
                     </div>
+
+                    {isEditing && (
+                      <ManualInfaqEditForm
+                        entry={row}
+                        onCancel={() => setEditingId(null)}
+                        onSave={(patch) => handleSaveEdit(row, patch)}
+                      />
+                    )}
                   </li>
                 );
               })}

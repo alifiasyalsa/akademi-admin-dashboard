@@ -273,6 +273,24 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
     });
   }
 
+  async function handleUpdateManualInfaq(entry, patch) {
+    if (!isSuperAdmin) {
+      throw new Error("Hanya Super Admin yang dapat mengedit infaq manual.");
+    }
+    const updated = await manualInfaqService.update(entry, patch);
+    await reloadData?.();
+    showTimedToast({
+      icon: "edit",
+      title: "Infaq Manual Diperbarui",
+      subtitle: patch?.proofFile
+        ? `${formatRupiah(patch.amount)} • bukti TF diganti`
+        : patch?.removeProof
+        ? `${formatRupiah(patch.amount)} • bukti TF dihapus`
+        : `${formatRupiah(patch.amount)} disimpan`,
+    });
+    return updated;
+  }
+
   // Batch name string for subcomponents
   const activeBatchObj = data.filters?.batches?.find(
     (b) => String(b.id) === String(selectedFilters.batchId || data.filters.selected?.batchId)
@@ -425,6 +443,8 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
           onClose={() => setManualInfaqRowKey(null)}
           onSubmit={handleSubmitManualInfaq}
           onDelete={handleDeleteManualInfaq}
+          onUpdate={handleUpdateManualInfaq}
+          canEditEntry={() => isSuperAdmin}
           canDeleteEntry={() => isSuperAdmin}
         />
 
@@ -436,6 +456,8 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
           onDelete={async (entry) => {
             await handleDeleteManualInfaq(entry);
           }}
+          onUpdate={handleUpdateManualInfaq}
+          canEditEntry={() => isSuperAdmin}
           canDeleteEntry={() => isSuperAdmin}
         />
 

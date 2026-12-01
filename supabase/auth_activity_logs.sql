@@ -44,6 +44,23 @@ drop policy if exists "authenticated full access" on public.reminder_logs;
 create policy "authenticated full access" on public.reminder_logs
   for all to authenticated using (true) with check (true);
 
+-- Bersihkan duplikat tracking_key (sisakan count/terbaru tertinggi), lalu unique-kan
+delete from public.reminder_logs a
+using public.reminder_logs b
+where a.tracking_key = b.tracking_key
+  and a.ctid < b.ctid
+  and (
+    coalesce(a.reminder_count, 0) < coalesce(b.reminder_count, 0)
+    or (
+      coalesce(a.reminder_count, 0) = coalesce(b.reminder_count, 0)
+      and coalesce(a.last_reminded_at, '-infinity'::timestamptz)
+        <= coalesce(b.last_reminded_at, '-infinity'::timestamptz)
+    )
+  );
+
+create unique index if not exists reminder_logs_tracking_key_uidx
+  on public.reminder_logs (tracking_key);
+
 drop policy if exists "authenticated full access" on public.message_templates;
 create policy "authenticated full access" on public.message_templates
   for all to authenticated using (true) with check (true);

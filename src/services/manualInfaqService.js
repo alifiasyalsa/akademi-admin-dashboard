@@ -188,6 +188,82 @@ export const manualInfaqService = {
     return row;
   },
 
+  /**
+   * Edit transaksi manual + opsional reupload / hapus bukti TF.
+   * @param {Object} entry - baris lama
+   * @param {{ amount: number, transactionDate: string, notes?: string, proofFile?: File|null, removeProof?: boolean }} patch
+   */
+  async update(entry, { amount, transactionDate, notes, proofFile, removeProof = false } = {}) {
+    if (!entry?.id) throw new Error("ID transaksi tidak valid.");
+    const nextAmount = Number(amount);
+    if (!(nextAmount > 0)) throw new Error("Nominal harus lebih dari 0.");
+    if (!transactionDate) throw new Error("Tanggal transaksi wajib diisi.");
+
+    const oldPath = entry.proof_path || null;
+    let proof = null;
+    if (proofFile) {
+      proof = await this.uploadProof(proofFile, {
+        memberId: entry.member_id,
+        batchId: entry.batch_id,
+      });
+    }
+
+    const payload = {
+      amount: nextAmount,
+      transaction_date: transactionDate,
+      notes: notes || null,
+    };
+
+    if (proof) {
+      payload.proof_path = proof.path;
+      payload.proof_url = proof.url;
+    } else if (removeProof) {
+      payload.proof_path = null;
+      payload.proof_url = null;
+    }
+
+    const res = await fetch(`${TABLE_URL}?id=eq.${encodeURIComponent(entry.id)}`, {
+      method: "PATCH",
+      headers: getHeaders(),
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      if (proof?.path) await this.deleteProof(proof.path).catch(() => {});
+      const errorText = await res.text();
+      throw new Error(`Gagal mengedit infaq manual (HTTP ${res.status}): ${errorText}`);
+    }
+
+    const updated = await res.json().catch(() => []);
+    const row = Array.isArray(updated) ? updated[0] : updated;
+    if (!row) {
+      if (proof?.path) await this.deleteProof(proof.path).catch(() => {});
+      throw new Error("Tidak punya izin mengedit transaksi ini (hanya super admin).");
+    }
+
+    // Hapus bukti lama setelah ganti / clear berhasil
+    if ((proof || removeProof) && oldPath && oldPath !== proof?.path) {
+      await this.deleteProof(oldPath).catch(() => {});
+    }
+
+    activityLogService.log({
+      action: "manual_infaq.update",
+      entityType: "manual_infaq_transactions",
+      entityId: entry.id,
+      memberId: entry.member_id,
+      memberName: entry.member_name,
+      batchId: entry.batch_id,
+      classId: entry.class_id,
+      details: {
+        amount: nextAmount,
+        transaction_date: transactionDate,
+        notes: notes || null,
+        proof_changed: Boolean(proof) || Boolean(removeProof),
+        has_proof: Boolean(row.proof_path || row.proof_url),
+      },
+    });
+    return row;
+  },
+
   /** @param {Object} entry - baris manual_infaq_transactions yang akan dihapus */
   async remove(entry) {
     const res = await fetch(`${TABLE_URL}?id=eq.${encodeURIComponent(entry.id)}`, {

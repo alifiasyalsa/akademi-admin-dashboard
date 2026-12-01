@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { MaterialIcon } from "../MaterialIcon.jsx";
 import { formatRupiah, formatDateDisplay } from "../../services/formatters.js";
 import { getManualInfaqProofUrl } from "../../services/manualInfaqService.js";
+import { ManualInfaqEditForm } from "./ManualInfaqEditForm.jsx";
 
 function todayIso() {
   const d = new Date();
@@ -21,7 +22,17 @@ function BreakdownLine({ label, amount, strong = false }) {
   );
 }
 
-export function ManualInfaqModal({ isOpen, student, batchLabel, onClose, onSubmit, onDelete, canDeleteEntry = () => true }) {
+export function ManualInfaqModal({
+  isOpen,
+  student,
+  batchLabel,
+  onClose,
+  onSubmit,
+  onDelete,
+  onUpdate,
+  canEditEntry = () => true,
+  canDeleteEntry = () => true,
+}) {
   const [amount, setAmount] = useState("");
   const [transactionDate, setTransactionDate] = useState(todayIso);
   const [notes, setNotes] = useState("");
@@ -29,6 +40,7 @@ export function ManualInfaqModal({ isOpen, student, batchLabel, onClose, onSubmi
   const [proofPreviewUrl, setProofPreviewUrl] = useState("");
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const [editingId, setEditingId] = useState(null);
   const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
@@ -38,6 +50,7 @@ export function ManualInfaqModal({ isOpen, student, batchLabel, onClose, onSubmi
       setNotes("");
       setProofFile(null);
       setProofPreviewUrl("");
+      setEditingId(null);
       setErrorMessage("");
     }
   }, [isOpen, student?.rowKey]);
@@ -111,11 +124,19 @@ export function ManualInfaqModal({ isOpen, student, batchLabel, onClose, onSubmi
     setErrorMessage("");
     try {
       await onDelete(entry);
+      if (editingId === entry.id) setEditingId(null);
     } catch (err) {
       setErrorMessage(err?.message || "Gagal menghapus transaksi.");
     } finally {
       setDeletingId(null);
     }
+  }
+
+  async function handleSaveEdit(entry, patch) {
+    if (!onUpdate) return;
+    setErrorMessage("");
+    await onUpdate(entry, patch);
+    setEditingId(null);
   }
 
   return (
@@ -279,48 +300,72 @@ export function ManualInfaqModal({ isOpen, student, batchLabel, onClose, onSubmi
               <ul className="divide-y divide-slate-100 border border-slate-200 rounded-xl">
                 {breakdown.manualEntries.map((entry) => {
                   const proofUrl = getManualInfaqProofUrl(entry.proof_url || entry.proof_path);
+                  const isEditing = editingId === entry.id;
                   return (
-                  <li key={entry.id} className="flex items-center justify-between gap-3 px-3 py-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      {proofUrl ? (
-                        <a
-                          href={proofUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title="Lihat foto bukti"
-                          className="shrink-0"
-                        >
-                          <img
-                            src={proofUrl}
-                            alt="Bukti transfer"
-                            className="w-10 h-10 rounded-lg object-cover border border-slate-200"
-                          />
-                        </a>
-                      ) : null}
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold tabular-nums text-slate-900">{formatRupiah(entry.amount)}</p>
-                        <p className="text-[11px] text-slate-500 truncate">
-                          {formatDateDisplay(entry.transaction_date)}
-                          {entry.notes ? ` • ${entry.notes}` : ""}
-                          {entry.created_by ? ` • oleh ${entry.created_by}` : ""}
-                          {!proofUrl ? " • tanpa bukti" : ""}
-                        </p>
+                  <li key={entry.id} className="px-3 py-2 space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {proofUrl ? (
+                          <a
+                            href={proofUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Lihat foto bukti"
+                            className="shrink-0"
+                          >
+                            <img
+                              src={proofUrl}
+                              alt="Bukti transfer"
+                              className="w-10 h-10 rounded-lg object-cover border border-slate-200"
+                            />
+                          </a>
+                        ) : null}
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold tabular-nums text-slate-900">{formatRupiah(entry.amount)}</p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {formatDateDisplay(entry.transaction_date)}
+                            {entry.notes ? ` • ${entry.notes}` : ""}
+                            {entry.created_by ? ` • oleh ${entry.created_by}` : ""}
+                            {!proofUrl ? " • tanpa bukti" : ""}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {canEditEntry(entry) && onUpdate ? (
+                          <button
+                            type="button"
+                            title="Edit transaksi / bukti TF"
+                            disabled={isEditing}
+                            onClick={() => setEditingId(entry.id)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-brand-600 hover:bg-brand-50 transition-colors cursor-pointer disabled:opacity-40"
+                          >
+                            <MaterialIcon name="edit" className="text-[18px]" />
+                          </button>
+                        ) : null}
+                        {canDeleteEntry(entry) ? (
+                          <button
+                            type="button"
+                            title="Hapus transaksi"
+                            disabled={deletingId === entry.id}
+                            onClick={() => handleDelete(entry)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            <MaterialIcon name={deletingId === entry.id ? "hourglass_top" : "delete"} className="text-[18px]" />
+                          </button>
+                        ) : (
+                          <span title="Hanya super admin yang bisa menghapus" className="p-1.5 text-slate-300">
+                            <MaterialIcon name="lock" className="text-[18px]" />
+                          </span>
+                        )}
                       </div>
                     </div>
-                    {canDeleteEntry(entry) ? (
-                      <button
-                        type="button"
-                        title="Hapus transaksi"
-                        disabled={deletingId === entry.id}
-                        onClick={() => handleDelete(entry)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
-                      >
-                        <MaterialIcon name={deletingId === entry.id ? "hourglass_top" : "delete"} className="text-[18px]" />
-                      </button>
-                    ) : (
-                      <span title="Hanya pembuat transaksi atau super admin yang bisa menghapus" className="p-1.5 text-slate-300 shrink-0">
-                        <MaterialIcon name="lock" className="text-[18px]" />
-                      </span>
+                    {isEditing && (
+                      <ManualInfaqEditForm
+                        entry={entry}
+                        compact
+                        onCancel={() => setEditingId(null)}
+                        onSave={(patch) => handleSaveEdit(entry, patch)}
+                      />
                     )}
                   </li>
                   );

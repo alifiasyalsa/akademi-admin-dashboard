@@ -32,10 +32,43 @@ export function formatRelativeDays(dateString) {
  */
 export function makeTrackingKey(domain, memberId, contextId = "") {
   const cleanContext = contextId ? `:${contextId}` : "";
-  return `${domain}:${memberId}${cleanContext}`;
+  return `${domain}:${String(memberId ?? "").trim()}${cleanContext}`;
+}
+
+/** Ambil baris log paling “baru” bila ada duplikat tracking_key. */
+function isFresherReminderLog(candidate, current) {
+  const candidateCount = Number(candidate?.reminder_count) || 0;
+  const currentCount = Number(current?.reminder_count) || 0;
+  if (candidateCount !== currentCount) return candidateCount > currentCount;
+  const candidateAt = new Date(candidate?.last_reminded_at || 0).getTime();
+  const currentAt = new Date(current?.last_reminded_at || 0).getTime();
+  return candidateAt >= currentAt;
 }
 
 export const reminderTrackingService = {
+  /**
+   * Ambil 1 log pengingat by tracking_key (count paling tinggi bila duplikat).
+   * @returns {Promise<Object|null>}
+   */
+  async fetchByTrackingKey(trackingKey) {
+    if (!trackingKey || !SUPABASE_URL || !SUPABASE_KEY) return null;
+    try {
+      const url = new URL(`${SUPABASE_URL}/rest/v1/reminder_logs`);
+      url.searchParams.set("select", "*");
+      url.searchParams.set("tracking_key", `eq.${trackingKey}`);
+      url.searchParams.set("order", "reminder_count.desc,last_reminded_at.desc");
+      url.searchParams.set("limit", "1");
+
+      const res = await fetch(url.toString(), { method: "GET", headers: getHeaders() });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return Array.isArray(data) && data[0] ? data[0] : null;
+    } catch (err) {
+      console.error("[reminderTracking] Gagal fetch by tracking_key:", err);
+      return null;
+    }
+  },
+
   /**
    * Mengambil seluruh log pengingat pada batch tertentu
    * @param {number|string} batchId
@@ -72,7 +105,10 @@ export const reminderTrackingService = {
       const map = new Map();
       if (Array.isArray(data)) {
         for (const item of data) {
-          if (item.tracking_key) {
+          if (!item.tracking_key) continue;
+          const prev = map.get(item.tracking_key);
+          // Jika ada baris duplikat (belum unique), ambil yang count/terbaru paling tinggi
+          if (!prev || isFresherReminderLog(item, prev)) {
             map.set(item.tracking_key, item);
           }
         }
@@ -85,7 +121,9 @@ export const reminderTrackingService = {
   },
 
   /**
-   * Mencatat / memperbarui histori pengiriman pengingat santri (Upsert)
+   * Mencatat / memperbarui histori pengiriman pengingat santri.
+   * Count selalu dihitung ulang dari DB (bukan mengandalkan currentCount di UI)
+   * supaya tidak macet di 1x saat kirim ulang.
    */
   async recordReminder({
     domain,
@@ -103,51 +141,91 @@ export const reminderTrackingService = {
       return null;
     }
 
-    const trackingKey = makeTrackingKey(domain, memberId, contextId);
-    const newCount = (currentCount || 0) + 1;
+    const cleanMemberId = String(memberId ?? "").trim();
+    if (!cleanMemberId) {
+      console.error("[reminderTracking] memberId kosong, reminder tidak dicatat.");
+      return null;
+    }
+
+    const trackingKey = makeTrackingKey(domain, cleanMemberId, contextId);
     const nowIso = new Date().toISOString();
 
-    const payload = {
-      tracking_key: trackingKey,
-      member_id: Number(memberId),
-      member_name: memberName || null,
-      member_phone: memberPhone || null,
-      domain: domain,
-      batch_id: batchId ? Number(batchId) : null,
-      class_id: classId ? Number(classId) : null,
-      status: "reminded",
-      reminder_count: newCount,
-      last_reminded_at: nowIso,
-      notes: notes || null,
-      updated_at: nowIso,
-    };
-
     try {
-      const url = `${SUPABASE_URL}/rest/v1/reminder_logs`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: getHeaders("resolution=merge-duplicates,return=representation"),
-        body: JSON.stringify(payload),
-      });
+      // Sumber kebenaran count = DB, fallback ke currentCount UI bila fetch gagal
+      const existing = await this.fetchByTrackingKey(trackingKey);
+      const dbCount = Number(existing?.reminder_count) || 0;
+      const uiCount = Number(currentCount) || 0;
+      const newCount = Math.max(dbCount, uiCount) + 1;
 
-      if (!res.ok) {
-        const errorText = await res.text();
-        console.error("[reminderTracking] Gagal menyimpan log reminder:", errorText);
-        return null;
+      const payload = {
+        tracking_key: trackingKey,
+        member_id: Number(cleanMemberId) || null,
+        member_name: memberName || null,
+        member_phone: memberPhone || null,
+        domain: domain,
+        batch_id: batchId ? Number(batchId) : null,
+        class_id: classId ? Number(classId) : null,
+        status: "reminded",
+        reminder_count: newCount,
+        last_reminded_at: nowIso,
+        notes: notes || null,
+        updated_at: nowIso,
+      };
+
+      let result = null;
+
+      if (existing?.tracking_key) {
+        // Update baris yang sudah ada (hindari duplikat + pastikan count naik)
+        const patchUrl = new URL(`${SUPABASE_URL}/rest/v1/reminder_logs`);
+        patchUrl.searchParams.set("tracking_key", `eq.${trackingKey}`);
+        const res = await fetch(patchUrl.toString(), {
+          method: "PATCH",
+          headers: getHeaders("return=representation"),
+          body: JSON.stringify({
+            member_name: payload.member_name,
+            member_phone: payload.member_phone,
+            batch_id: payload.batch_id,
+            class_id: payload.class_id,
+            status: payload.status,
+            reminder_count: payload.reminder_count,
+            last_reminded_at: payload.last_reminded_at,
+            notes: payload.notes,
+            updated_at: payload.updated_at,
+          }),
+        });
+        if (!res.ok) {
+          const errorText = await res.text();
+          console.error("[reminderTracking] Gagal update log reminder:", errorText);
+          return null;
+        }
+        const patched = await res.json();
+        result = Array.isArray(patched) ? patched[0] : patched;
+      } else {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/reminder_logs`, {
+          method: "POST",
+          headers: getHeaders("resolution=merge-duplicates,return=representation"),
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) {
+          const errorText = await res.text();
+          console.error("[reminderTracking] Gagal menyimpan log reminder:", errorText);
+          return null;
+        }
+        const created = await res.json();
+        result = Array.isArray(created) ? created[0] : created;
       }
 
-      const result = await res.json();
       activityLogService.log({
         action: "reminder.sent",
         entityType: "reminder_logs",
         entityId: trackingKey,
-        memberId,
+        memberId: cleanMemberId,
         memberName,
         batchId,
         classId,
         details: { domain, context: contextId || null, reminder_count: newCount, template: notes || null },
       });
-      return Array.isArray(result) ? result[0] : result;
+      return result;
     } catch (err) {
       console.error("[reminderTracking] Error saat upsert reminder:", err);
       return null;
