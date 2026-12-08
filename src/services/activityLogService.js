@@ -62,9 +62,12 @@ export const activityLogService = {
       });
       if (!res.ok) {
         console.warn("[activityLog] Gagal mencatat aktivitas:", res.status, await res.text());
+        return false;
       }
+      return true;
     } catch (err) {
       console.warn("[activityLog] Error koneksi saat mencatat aktivitas:", err);
+      return false;
     }
   },
 

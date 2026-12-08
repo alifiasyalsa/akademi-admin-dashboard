@@ -4,6 +4,7 @@ import { TablePagination } from "../table/TablePagination.jsx";
 import { RegistrasiRow } from "./RegistrasiRow.jsx";
 import { downloadCsv } from "../../services/csvExport.js";
 import { formatDateTimeDisplay } from "../../services/formatters.js";
+import { uiPrefsService } from "../../services/uiPrefsService.js";
 
 const TAB_LABELS = {
   all: "Semua",
@@ -71,13 +72,30 @@ export function RegistrasiTable({
   onRefresh,
   onOpenTemplates,
 }) {
-  const [activeTab, setActiveTab] = useState("all");
+  const [activeTab, setActiveTab] = useState(() => {
+    const saved = uiPrefsService.getKey("registrasiStatusTab", "all");
+    return TAB_LABELS[saved] ? saved : "all";
+  });
   const [selectedClass, setSelectedClass] = useState("all");
-  const [selectedTipe, setSelectedTipe] = useState("all");
-  const [selectedContact, setSelectedContact] = useState("all");
+  const [selectedTipe, setSelectedTipe] = useState(() => {
+    const saved = uiPrefsService.getKey("registrasiTipe", "all");
+    return TIPE_OPTIONS.some((opt) => opt.id === saved) ? saved : "all";
+  });
+  const [selectedContact, setSelectedContact] = useState(() => {
+    const saved = uiPrefsService.getKey("registrasiContact", "all");
+    return CONTACT_OPTIONS.some((opt) => opt.id === saved) ? saved : "all";
+  });
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  useEffect(() => {
+    uiPrefsService.set({
+      registrasiStatusTab: activeTab,
+      registrasiTipe: selectedTipe,
+      registrasiContact: selectedContact,
+    });
+  }, [activeTab, selectedTipe, selectedContact]);
 
   // Filter santri secara instan terhadap SELURUH data non-confirm di memori
   const filteredParticipants = useMemo(() => {

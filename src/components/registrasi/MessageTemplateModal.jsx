@@ -22,8 +22,8 @@ const SAMPLE_DATA = {
     pekan: "3",
     kehadiran_pekan_ini: "Tidak Hadir",
     skor_kehadiran: "75%",
-    status_infaq: "Belum Komitmen",
-    nominal_infaq: "Rp 50.000",
+    nominal_infaq: "Rp 50.000/pekan",
+    status_infaq: "Rp 100.000",
   },
 };
 
@@ -178,8 +178,8 @@ export function MessageTemplateModal({
           { key: "pekan", label: "Pekan Ke" },
           { key: "kehadiran_pekan_ini", label: "Presensi Pekan Ini" },
           { key: "skor_kehadiran", label: "Skor Kehadiran" },
-          { key: "status_infaq", label: "Status Infaq" },
-          { key: "nominal_infaq", label: "Nominal Infaq" },
+          { key: "nominal_infaq", label: "Nominal Komitmen" },
+          { key: "status_infaq", label: "Total Ditunaikan" },
         ];
 
   function handleAddNew() {

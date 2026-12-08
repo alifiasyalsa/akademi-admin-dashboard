@@ -122,7 +122,8 @@ Batch {batch} sudah mulai berjalan nih 🤲
 Level kelas Sahabat: *{level}*
 Semoga Sahabat dimudahkan istiqamah belajar Qur’an 🌱
 
-Mimin izin ingatkan untuk infaq komitmen pekanan sebesar *{nominal_infaq}* ({status_infaq}) yaa 😊
+Mimin izin ingatkan untuk infaq komitmen pekanan sebesar *{nominal_infaq}* yaa 😊
+Total yang sudah ditunaikan: *{status_infaq}*
 Infaq boleh dicicil per pekan atau dibayarkan sekaligus di awal/akhir.
 
 Klik di sini untuk info rekening & konfirmasi 👇

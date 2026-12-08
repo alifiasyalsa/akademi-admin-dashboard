@@ -4,6 +4,7 @@ import { TablePagination } from "./TablePagination.jsx";
 import { MemberRow } from "./MemberRow.jsx";
 import { MaterialIcon } from "../MaterialIcon.jsx";
 import { downloadCsv } from "../../services/csvExport.js";
+import { uiPrefsService } from "../../services/uiPrefsService.js";
 
 const followupDate = (followup) => followup?.dateLabel && followup.at ? followup.dateLabel : "";
 
@@ -31,12 +32,52 @@ function buildMonitoringColumns(weekLabel) {
   ];
 }
 
-function matchesFilters(student, activeTab, activeSubTab, searchQuery) {
+const PRESENCE_FILTER_OPTIONS = [
+  { id: "all", label: "Semua" },
+  { id: "hadir", label: "Hadir" },
+  { id: "tidak_hadir", label: "Tidak Hadir" },
+  { id: "belum_diisi", label: "Belum Diisi" },
+  { id: "belum_berjalan", label: "Belum Berjalan" },
+];
+
+function matchesPresenceFilter(student, presenceFilter) {
+  if (!presenceFilter || presenceFilter === "all") return true;
+  const tone = student.presence?.tone;
+  const label = String(student.presence?.label || "");
+  const categories = student.categories || [];
+
+  if (presenceFilter === "hadir") {
+    return tone === "hadir" || label === "Hadir";
+  }
+  if (presenceFilter === "tidak_hadir") {
+    return (
+      label === "Tidak Hadir" ||
+      categories.includes("absent:tidak_hadir") ||
+      tone === "tidakHadir" ||
+      tone === "sakit" ||
+      tone === "izin"
+    );
+  }
+  if (presenceFilter === "belum_diisi") {
+    return tone === "belumDiisi" || categories.includes("absent:belum_diisi") || label === "Belum Diisi";
+  }
+  if (presenceFilter === "belum_berjalan") {
+    return (
+      tone === "belumBerjalan" ||
+      categories.includes("absent:belum_berjalan") ||
+      /belum berjalan/i.test(label)
+    );
+  }
+  return true;
+}
+
+function matchesFilters(student, activeTab, activeSubTab, searchQuery, presenceFilter) {
   const searchTerm = searchQuery.toLowerCase().trim();
   const matchesTab = activeTab === "all" || student.categories?.includes(activeTab);
   const matchesSubTab = activeSubTab === "all" || student.categories?.includes(activeSubTab);
   const matchesSearch = !searchTerm || student.searchText?.includes(searchTerm);
-  return matchesTab && matchesSubTab && matchesSearch;
+  const matchesPresence = matchesPresenceFilter(student, presenceFilter);
+  return matchesTab && matchesSubTab && matchesSearch && matchesPresence;
 }
 
 const SORT_FIELDS = {
@@ -92,6 +133,10 @@ export function WorkbenchTable({
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [activeSubTab, setActiveSubTab] = useState("all");
+  const [presenceFilter, setPresenceFilter] = useState(() => {
+    const saved = uiPrefsService.getKey("presenceFilter", "all");
+    return PRESENCE_FILTER_OPTIONS.some((opt) => opt.id === saved) ? saved : "all";
+  });
   // Sortir per kolom nominal: klik → "desc" (terbesar) → "asc" (terkecil) → null (urutan awal)
   const [sortConfig, setSortConfig] = useState({ key: null, dir: null });
 
@@ -104,21 +149,48 @@ export function WorkbenchTable({
     setActiveSubTab("all");
   }, [activeTab]);
 
-  // Filter santri sesuai tab, sub-filter & query pencarian, lalu sortir (ikut terbawa ke ekspor CSV)
+  useEffect(() => {
+    uiPrefsService.set({ presenceFilter });
+  }, [presenceFilter]);
+
+  // Ganti pekan → reset filter presensi (status hadir beda tiap pekan)
+  useEffect(() => {
+    setPresenceFilter("all");
+  }, [selectedWeek]);
+
+  const presenceCounts = useMemo(() => {
+    const students = table.students || [];
+    const counts = {
+      all: students.length,
+      hadir: 0,
+      tidak_hadir: 0,
+      belum_diisi: 0,
+      belum_berjalan: 0,
+    };
+    students.forEach((student) => {
+      if (matchesPresenceFilter(student, "hadir")) counts.hadir += 1;
+      else if (matchesPresenceFilter(student, "tidak_hadir")) counts.tidak_hadir += 1;
+      else if (matchesPresenceFilter(student, "belum_diisi")) counts.belum_diisi += 1;
+      else if (matchesPresenceFilter(student, "belum_berjalan")) counts.belum_berjalan += 1;
+    });
+    return counts;
+  }, [table.students]);
+
+  // Filter santri sesuai tab, sub-filter, presensi pekan & query pencarian, lalu sortir (ikut terbawa ke ekspor CSV)
   const visibleStudents = useMemo(() => {
     const filtered = (table.students || []).filter((student) =>
-      matchesFilters(student, activeTab, effectiveSubTab, searchQuery)
+      matchesFilters(student, activeTab, effectiveSubTab, searchQuery, presenceFilter)
     );
     const field = SORT_FIELDS[sortConfig.key];
     if (!field || !sortConfig.dir) return filtered;
     const direction = sortConfig.dir === "desc" ? -1 : 1;
     return [...filtered].sort((a, b) => direction * ((Number(a[field]) || 0) - (Number(b[field]) || 0)));
-  }, [table.students, activeTab, effectiveSubTab, searchQuery, sortConfig]);
+  }, [table.students, activeTab, effectiveSubTab, searchQuery, presenceFilter, sortConfig]);
 
   // Reset ke halaman 1 saat filter tab, sub-filter, sortir, search query, atau dataset kelas berganti
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeTab, effectiveSubTab, searchQuery, sortConfig, table]);
+  }, [activeTab, effectiveSubTab, presenceFilter, searchQuery, sortConfig, table]);
 
   function toggleSort(key) {
     setSortConfig((prev) => {
@@ -131,11 +203,30 @@ export function WorkbenchTable({
   function handleExportCsv() {
     const tabLabel = (table.tabs || []).find((tab) => tab.id === activeTab)?.label || activeTab;
     const subTabLabel = effectiveSubTab !== "all" ? subTabs.find((sub) => sub.id === effectiveSubTab)?.label : null;
+    const presenceLabel =
+      presenceFilter !== "all"
+        ? PRESENCE_FILTER_OPTIONS.find((opt) => opt.id === presenceFilter)?.label || presenceFilter
+        : null;
     downloadCsv({
-      fileParts: ["monitoring", ...exportFileParts, `pekan-${weekLabel}`, tabLabel, subTabLabel, searchQuery && `cari-${searchQuery}`],
+      fileParts: [
+        "monitoring",
+        ...exportFileParts,
+        `pekan-${weekLabel}`,
+        tabLabel,
+        subTabLabel,
+        presenceLabel && `presensi-${presenceLabel}`,
+        searchQuery && `cari-${searchQuery}`,
+      ],
       rows: visibleStudents,
       columns: buildMonitoringColumns(weekLabel),
-      context: { tab: "monitoring", filter: tabLabel, sub_filter: subTabLabel, week: weekLabel, search: searchQuery || null },
+      context: {
+        tab: "monitoring",
+        filter: tabLabel,
+        sub_filter: subTabLabel,
+        presence: presenceLabel,
+        week: weekLabel,
+        search: searchQuery || null,
+      },
     });
   }
 
@@ -234,6 +325,42 @@ export function WorkbenchTable({
         onSearchChange={onSearchChange}
         onRefresh={onRefresh}
       />
+
+      {/* Filter Presensi Pekan: Hadir / Tidak Hadir / Belum Diisi / Belum Berjalan */}
+      <div className="px-3 sm:px-5 pb-2.5 flex items-center gap-1.5 flex-nowrap overflow-x-auto border-b border-slate-200 bg-surface">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-1 shrink-0">
+          Presensi Pekan {weekLabel}
+        </span>
+        {PRESENCE_FILTER_OPTIONS.map((opt) => {
+          const isActive = presenceFilter === opt.id;
+          const count = presenceCounts[opt.id] ?? 0;
+          const activeTone =
+            opt.id === "hadir"
+              ? "bg-brand-600 text-white border-brand-600"
+              : opt.id === "tidak_hadir"
+              ? "bg-amber-700 text-white border-amber-700"
+              : opt.id === "belum_diisi"
+              ? "bg-slate-600 text-white border-slate-600"
+              : opt.id === "belum_berjalan"
+              ? "bg-slate-500 text-white border-slate-500"
+              : "bg-slate-800 text-white border-slate-800";
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setPresenceFilter(opt.id)}
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition-all cursor-pointer flex items-center gap-1 shrink-0 ${
+                isActive
+                  ? activeTone
+                  : "bg-surface text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              <span>{opt.label}</span>
+              <span className={isActive ? "text-white/80" : "text-slate-400"}>({count})</span>
+            </button>
+          );
+        })}
+      </div>
 
       <div className="overflow-x-auto w-full">
         <table className="w-full min-w-[920px] text-left border-collapse">

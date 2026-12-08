@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useWorkbenchData } from "./hooks/useWorkbenchData.js";
 import { tokenManager } from "./api/tokenManager.js";
 import { cmsApi } from "./api/cmsEndpoints.js";
@@ -24,6 +24,12 @@ import { formatRupiah } from "./services/formatters.js";
 import { getUserDisplayName } from "./services/supabaseAuth.js";
 import { ActivityLogModal } from "./components/auth/ActivityLogModal.jsx";
 import { RoleManagerModal } from "./components/auth/RoleManagerModal.jsx";
+import {
+  DAILY_WA_TARGET_LIMIT,
+  emptyWaDailyQuota,
+  waDailyQuotaService,
+} from "./services/waDailyQuotaService.js";
+import { uiPrefsService } from "./services/uiPrefsService.js";
 
 function toastCopy(action) {
   if (action.waType === "infaq") {
@@ -67,19 +73,61 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
     dayFilter,
   } = useWorkbenchData();
 
-  // Primary tab: 'monitoring' | 'registrasi'
-  const [mainTab, setMainTab] = useState("monitoring");
+  // Primary tab: 'monitoring' | 'registrasi' (persist biar tetap sama setelah pindah app/tab)
+  const [mainTab, setMainTab] = useState(() => {
+    const saved = uiPrefsService.getKey("mainTab", "monitoring");
+    return saved === "registrasi" ? "registrasi" : "monitoring";
+  });
 
   // Monitoring sub-filters
-  const [activeTab, setActiveTab] = useState("all");
+  const [activeTab, setActiveTab] = useState(() => {
+    const saved = uiPrefsService.getKey("monitoringTab", "all");
+    return ["all", "absent", "overdue"].includes(saved) ? saved : "all";
+  });
   const [searchQuery, setSearchQuery] = useState("");
+
+  useEffect(() => {
+    uiPrefsService.set({ mainTab, monitoringTab: activeTab });
+  }, [mainTab, activeTab]);
   const [toast, setToast] = useState(null);
   const [pendingRegistrasiCount, setPendingRegistrasiCount] = useState(null);
   const [isActivityLogOpen, setIsActivityLogOpen] = useState(false);
   const [isManualInfaqHistoryOpen, setIsManualInfaqHistoryOpen] = useState(false);
   const [isRoleManagerOpen, setIsRoleManagerOpen] = useState(false);
+  const [waDailyQuota, setWaDailyQuota] = useState(() => (currentUser ? emptyWaDailyQuota() : null));
 
   const adminProfile = tokenManager.getAdminProfile();
+
+  const refreshWaDailyQuota = useCallback(async () => {
+    if (!currentUser?.id) {
+      setWaDailyQuota(null);
+      return null;
+    }
+    try {
+      const quota = await waDailyQuotaService.fetchTodayQuota();
+      setWaDailyQuota(quota);
+      return quota;
+    } catch (err) {
+      console.warn("Gagal memuat kuota WA harian:", err);
+      return null;
+    }
+  }, [currentUser?.id]);
+
+  function warnIfWaDailyLimit(quota) {
+    if (!quota?.atLimit) return;
+    showTimedToast(
+      {
+        icon: "warning",
+        title: `Batas harian tercapai (${quota.targetCount}/${quota.limit})`,
+        subtitle: `Akun ini sudah menghubungi ${DAILY_WA_TARGET_LIMIT} target WA hari ini. Kurangi dulu agar tidak terdeteksi spam.`,
+      },
+      5200
+    );
+  }
+
+  useEffect(() => {
+    refreshWaDailyQuota();
+  }, [refreshWaDailyQuota]);
 
   // Fallback headers & footers
   const headerData = {
@@ -167,8 +215,13 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
         pekan: String(targetWeek),
         kehadiran_pekan_ini: student.presence?.label || "Tidak Hadir",
         skor_kehadiran: student.history?.score || "-",
-        status_infaq: student.validNote || "Belum Komitmen",
-        nominal_infaq: student.validAmount || "-",
+        // nominal_infaq = komitmen pekanan yang dipilih santri
+        // status_infaq = total valid yang sudah ditunaikan
+        nominal_infaq:
+          Number(student.weeklyCommitmentValue) > 0
+            ? `${formatRupiah(student.weeklyCommitmentValue)}/pekan`
+            : "Belum ada komitmen",
+        status_infaq: student.validAmount || formatRupiah(0),
       });
     } else {
       message = buildWaMessage({
@@ -191,10 +244,10 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
       return;
     }
 
-    // Catat ke Cloud Database Supabase secara asynchronous
-    reminderTrackingService.recordReminder({
+    // Catat ke Cloud Database Supabase
+    await reminderTrackingService.recordReminder({
       domain: action.domain || action.waType,
-      memberId: student.id,
+      memberId: student.memberId || student.id,
       contextId: action.contextId || (action.waType === "presensi" ? `batch_${targetBatch}_pekan_${targetWeek}` : `batch_${targetBatch}`),
       memberName: student.name,
       memberPhone: phone,
@@ -202,19 +255,22 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
       classId: targetClass ? Number(targetClass) : null,
       notes: activeTemplate?.title || action.detail || "",
       currentCount: action.currentCount || 0,
-    }).then(() => {
-      // Re-fetch workbench agar tombol berubah status ke "Diingatkan (Hari ini)"
-      refreshData?.();
     });
+
+    refreshData?.();
+    const quota = await refreshWaDailyQuota();
 
     setToast({
       icon: action.waType === "infaq" ? "payments" : "event_busy",
       title: `WhatsApp Terkirim: ${student.name}`,
-      subtitle: `Menggunakan "${activeTemplate?.title || 'Template Resmi'}" • Tercatat di Supabase`,
+      subtitle: `Menggunakan "${activeTemplate?.title || "Template Resmi"}" • WA hari ini ${quota?.targetCount ?? "-"}/${quota?.limit ?? DAILY_WA_TARGET_LIMIT} target`,
     });
-    window.setTimeout(() => {
-      setToast(null);
-    }, 2000);
+    window.setTimeout(() => setToast(null), 2000);
+
+    // Warning terpisah agar tetap terbaca setelah toast sukses
+    if (quota?.atLimit) {
+      window.setTimeout(() => warnIfWaDailyLimit(quota), 2100);
+    }
   }
 
   // Input manual infaq: modal dibaca dari data terbaru (rowKey) agar rincian ikut ter-update setelah simpan
@@ -350,6 +406,7 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
     <>
       <AppHeader
         header={headerData}
+        waDailyQuota={currentUser ? waDailyQuota : null}
         onOpenActivity={currentUser ? () => setIsActivityLogOpen(true) : undefined}
         onOpenRoles={isSuperAdmin ? () => setIsRoleManagerOpen(true) : undefined}
         onSignOut={onSignOut}
@@ -417,6 +474,12 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
                 batchOptions={data.filters?.batches || []}
                 onPendingCountChange={setPendingRegistrasiCount}
                 canWithdrawParticipants={canWithdrawParticipants}
+                onWaSent={async () => {
+                  const quota = await refreshWaDailyQuota();
+                  if (quota?.atLimit) {
+                    window.setTimeout(() => warnIfWaDailyLimit(quota), 2100);
+                  }
+                }}
               />
             )}
           </div>

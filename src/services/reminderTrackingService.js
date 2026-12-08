@@ -215,7 +215,7 @@ export const reminderTrackingService = {
         result = Array.isArray(created) ? created[0] : created;
       }
 
-      activityLogService.log({
+      await activityLogService.log({
         action: "reminder.sent",
         entityType: "reminder_logs",
         entityId: trackingKey,

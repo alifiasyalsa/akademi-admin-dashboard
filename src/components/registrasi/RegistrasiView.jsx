@@ -179,6 +179,7 @@ export function RegistrasiView({
   batchOptions = [],
   onPendingCountChange,
   canWithdrawParticipants = false,
+  onWaSent,
 }) {
   const [loading, setLoading] = useState(false);
   const [lastSyncTime, setLastSyncTime] = useState("");
@@ -410,6 +411,13 @@ export function RegistrasiView({
       title: `WhatsApp Terkirim: ${participant.name}`,
       subtitle: `Dihubungi ${saved.reminder_count || (participant.reminderCount || 0) + 1}x • "${activeTemplate?.title || "Template Resmi"}"`,
     });
+
+    // Update counter WA harian per akun login (di header)
+    try {
+      await onWaSent?.(saved);
+    } catch (err) {
+      console.warn("Gagal update kuota WA harian:", err);
+    }
   }
 
   function handleOpenWithdraw(participant) {

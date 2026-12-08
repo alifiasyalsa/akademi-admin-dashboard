@@ -1,7 +1,14 @@
 import { MaterialIcon } from "../MaterialIcon.jsx";
 import { ThemeToggle } from "./ThemeToggle.jsx";
+import { DAILY_WA_TARGET_LIMIT } from "../../services/waDailyQuotaService.js";
 
-export function AppHeader({ header, onOpenActivity, onOpenRoles, onSignOut }) {
+export function AppHeader({ header, waDailyQuota = null, onOpenActivity, onOpenRoles, onSignOut }) {
+  const targetCount = Number(waDailyQuota?.targetCount) || 0;
+  const sendCount = Number(waDailyQuota?.sendCount) || 0;
+  const limit = Number(waDailyQuota?.limit) || DAILY_WA_TARGET_LIMIT;
+  const atLimit = Boolean(waDailyQuota?.atLimit) || targetCount >= limit;
+  const nearLimit = !atLimit && targetCount >= Math.max(1, limit - 2);
+
   return (
     <header className="fixed top-0 left-0 right-0 z-50 bg-surface/95 backdrop-blur-xl border-b border-slate-200/80 shadow-[0_1px_4px_rgba(15,23,42,0.04)] pt-[env(safe-area-inset-top)]">
       <div className="h-14 sm:h-16 w-full px-3 sm:px-margin-tablet lg:px-margin-desktop flex items-center justify-between gap-2 sm:gap-space-lg">
@@ -24,6 +31,25 @@ export function AppHeader({ header, onOpenActivity, onOpenRoles, onSignOut }) {
           </div>
         </div>
         <div className="flex items-center gap-1 sm:gap-space-md shrink-0">
+          {waDailyQuota && (
+            <div
+              title={`Kuota WA akun ini hari ini: ${targetCount}/${limit} target unik • ${sendCount}x kirim (data per akun login, reset tiap hari WIB)`}
+              className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded-full border text-[11px] sm:text-xs font-bold tabular-nums ${
+                atLimit
+                  ? "bg-rose-50 text-rose-700 border-rose-300"
+                  : nearLimit
+                  ? "bg-amber-50 text-amber-800 border-amber-300"
+                  : "bg-slate-50 text-slate-700 border-slate-200"
+              }`}
+            >
+              <MaterialIcon
+                name={atLimit ? "warning" : "chat"}
+                className={`text-[14px] sm:text-[16px] ${atLimit ? "text-rose-600" : nearLimit ? "text-amber-600" : "text-slate-500"}`}
+              />
+              <span className="sm:hidden">{targetCount}/{limit}</span>
+              <span className="hidden sm:inline">WA {targetCount}/{limit} target</span>
+            </div>
+          )}
           <div className="hidden md:flex items-center gap-space-xs px-space-md py-1 rounded-full bg-brand-50 border border-brand-200">
             <span className={`w-2 h-2 rounded-full ${header.isLive ? "bg-teal-500" : "bg-brand-600"} animate-pulse`} />
             <span className="font-label-sm text-label-sm text-brand-700 font-semibold">{header.syncLabel}</span>
