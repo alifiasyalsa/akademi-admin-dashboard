@@ -10,6 +10,7 @@ import { SummaryGrid } from "./components/summary/SummaryGrid.jsx";
 import { WorkbenchTable } from "./components/table/WorkbenchTable.jsx";
 import { AdminGuidance } from "./components/guidance/AdminGuidance.jsx";
 import { RegistrasiView } from "./components/registrasi/RegistrasiView.jsx";
+import { PresensiMonitoringView } from "./components/presensi/PresensiMonitoringView.jsx";
 import { Toast } from "./components/feedback/Toast.jsx";
 import { CmsConnectionBanner } from "./components/feedback/CmsConnectionBanner.jsx";
 import { stitchMock } from "./data/stitchMock.js";
@@ -73,10 +74,10 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
     dayFilter,
   } = useWorkbenchData();
 
-  // Primary tab: 'monitoring' | 'registrasi' (persist biar tetap sama setelah pindah app/tab)
+  // Primary tab: monitoring | presensi | registrasi (persist biar tetap sama setelah pindah app/tab)
   const [mainTab, setMainTab] = useState(() => {
     const saved = uiPrefsService.getKey("mainTab", "monitoring");
-    return saved === "registrasi" ? "registrasi" : "monitoring";
+    return ["monitoring", "presensi", "registrasi"].includes(saved) ? saved : "monitoring";
   });
 
   // Monitoring sub-filters
@@ -430,18 +431,17 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
               dayFilter={dayFilter}
             />
 
-            {/* Main Tabs Navigation: Monitoring vs Registrasi */}
+            {/* Main Tabs: Kelas & Infaq · Presensi · Registrasi */}
             <MainNavigationTabs
               activeTab={mainTab}
               onTabChange={setMainTab}
               pendingCount={pendingRegistrasiCount ?? 0}
             />
 
-            {/* Tab View 1: Monitoring Kelas & Infaq */}
+            {/* Tab 1: Monitoring Kelas & Infaq */}
             {mainTab === "monitoring" && (
               <>
                 <SummaryGrid
-                  attendance={data.attendance}
                   infaq={data.infaq}
                   promoted={data.promoted}
                 />
@@ -464,7 +464,12 @@ export default function App({ currentUser = null, currentRole = "admin", onSignO
               </>
             )}
 
-            {/* Tab View 2: Registrasi */}
+            {/* Tab 2: Monitoring Presensi (partisipasi & kehadiran per kategori) */}
+            {mainTab === "presensi" && (
+              <PresensiMonitoringView attendance={data.attendance} />
+            )}
+
+            {/* Tab 3: Registrasi */}
             {mainTab === "registrasi" && (
               <RegistrasiView
                 onShowToast={(nextToast) => showTimedToast(nextToast, 2000)}

@@ -46,33 +46,55 @@ export function AttendanceCard({ attendance }) {
 
         {byLevel.length > 0 && (
           <div className="pt-3 mt-1 border-t border-slate-100">
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-2 gap-2">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Per Level (Pekan Ini)
+                Per Kategori Kelas
               </p>
-              <p className="text-[10px] text-slate-400">Urut partisipasi terbesar</p>
+              <p className="text-[10px] text-slate-400 text-right">+% kehadiran tiap level</p>
             </div>
-            <ul className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
-              {byLevel.map((row, index) => (
+            <ul className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
+              {byLevel.map((row) => (
                 <li
-                  key={row.level}
-                  className="flex items-center gap-2 rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-1.5"
+                  key={row.id || row.level}
+                  className="rounded-lg border border-slate-100 bg-slate-50/80 px-2.5 py-2"
                   title={`${row.level}: ${row.hadir} hadir • ${row.tidakHadir} tidak hadir • ${row.belumDiisi} belum diisi • ${row.belumBerjalan} belum berjalan`}
                 >
-                  <span className="w-5 h-5 rounded-md bg-surface border border-slate-200 text-[10px] font-bold text-slate-500 flex items-center justify-center shrink-0 tabular-nums">
-                    {index + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-slate-800 truncate">{row.level}</p>
-                    <p className="text-[10px] text-slate-500 tabular-nums">
-                      {row.students} anggota ({row.share}) • {row.hadir}H / {row.tidakHadir}A
-                      {row.belumDiisi > 0 ? ` • ${row.belumDiisi} belum diisi` : ""}
-                    </p>
+                  <div className="flex items-start gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold text-slate-800 truncate">{row.level}</p>
+                      <p className="text-[10px] text-slate-500 tabular-nums">
+                        {row.students} anggota ({row.share}) • {row.hadir}H / {row.tidakHadir}A
+                        {row.belumDiisi > 0 ? ` • ${row.belumDiisi} belum diisi` : ""}
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-xs font-bold tabular-nums text-brand-700">{row.rate}</p>
+                      <p className="text-[10px] text-slate-400">kategori</p>
+                    </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-xs font-bold tabular-nums text-brand-700">{row.rate}</p>
-                    <p className="text-[10px] text-slate-400">kehadiran</p>
-                  </div>
+
+                  {(row.levels || []).length > 0 ? (
+                    <ul className="mt-1.5 space-y-1 border-t border-slate-100 pt-1.5">
+                      {row.levels.map((lvl) => (
+                        <li
+                          key={`${row.id}-${lvl.name}`}
+                          className="flex items-center justify-between gap-2 text-[10px]"
+                          title={`${lvl.name}: ${lvl.hadir} hadir / ${lvl.tidakHadir} tidak hadir dari ${lvl.students} anggota`}
+                        >
+                          <span className="min-w-0 truncate text-slate-600">
+                            <span className="font-semibold text-slate-700">{lvl.name}</span>
+                            <span className="text-slate-400">
+                              {" "}
+                              · {lvl.students} org · {lvl.hadir}H/{lvl.tidakHadir}A
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-bold tabular-nums text-brand-700">{lvl.rate}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="mt-1 text-[10px] text-slate-400 italic">{row.levelsHint}</p>
+                  )}
                 </li>
               ))}
             </ul>

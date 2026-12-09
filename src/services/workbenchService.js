@@ -31,6 +31,36 @@ function buildLastFollowup(logRecord, { totalCount, breakdown = [] } = {}) {
 
 const PRESENSI_KEY_PATTERN = /^presensi:(.+):batch_(.+)_pekan_(\d+)$/;
 
+/** Urutan & label kategori partisipasi/presensi. */
+export const ATTENDANCE_LEVEL_GROUPS = [
+  { id: "bawah", label: "Kelas Bawah", levelsHint: "1A, 1B" },
+  { id: "menengah", label: "Kelas Menengah", levelsHint: "2A, 2B, 3A, 3B, 4A, 4B" },
+  { id: "lanjutan", label: "Kelas Lanjutan", levelsHint: "Tahfizh, Tadarus" },
+  { id: "khusus", label: "Kelas Khusus", levelsHint: "Takhasus, MDI" },
+  { id: "lainnya", label: "Lainnya", levelsHint: "Level di luar kategori" },
+];
+
+/**
+ * Petakan class_type / level santri ke 4 kategori partisipasi.
+ * Contoh input: "1B", "3A", "Tahfidz 1", "Tadarus", "Takhasus", "MDI".
+ */
+export function toAttendanceLevelGroup(classLevel) {
+  const raw = String(classLevel || "").trim();
+  if (!raw || raw === "Tanpa Level") return "lainnya";
+
+  const compact = raw.toLowerCase().replace(/\s+/g, "");
+
+  if (/^(1a|1b)$/.test(compact) || /^1[ab]\b/.test(compact)) return "bawah";
+  if (/^(2a|2b|3a|3b|4a|4b)$/.test(compact) || /^[234][ab]\b/.test(compact)) return "menengah";
+
+  // Tahfizh / Tahfidz / Tahfiz + Tadarus
+  if (/tahfi[dz]z?h?|tadarus/.test(compact)) return "lanjutan";
+  // Takhasus / Takhosus / MDI
+  if (/takhasus|takhosus|\bmdi\b|^mdi/.test(compact)) return "khusus";
+
+  return "lainnya";
+}
+
 /**
  * Log pengingat presensi dicatat per pekan (tracking_key ...:batch_{b}_pekan_{n}).
  * Indeks ini menjumlahkan semua pekan: Map<"batchNo|memberId", { total, weeks: [{ week, count }] }>.
@@ -522,30 +552,100 @@ export function buildWorkbenchViewModel({
   const percentOfTotal = (n) => (totalStudents > 0 ? ((n / totalStudents) * 100).toFixed(1) + "%" : "0%");
   const attendanceRate = countRecorded > 0 ? ((countHadir / countRecorded) * 100).toFixed(1) + "%" : "-";
 
-  // Breakdown partisipasi & kehadiran per level kelas (pekan terpilih), urut peserta terbanyak
-  const levelStatsMap = new Map();
-  for (const student of studentRows) {
-    const level = student.classLevel || "Tanpa Level";
-    if (!levelStatsMap.has(level)) {
-      levelStatsMap.set(level, { level, students: 0, hadir: 0, tidakHadir: 0, belumDiisi: 0, belumBerjalan: 0 });
+  // Breakdown partisipasi & kehadiran per kategori kelas (4 grup + lainnya),
+  // plus detail % kehadiran tiap level di dalamnya.
+  const groupStatsMap = new Map(
+    ATTENDANCE_LEVEL_GROUPS.map((g) => [
+      g.id,
+      {
+        id: g.id,
+        level: g.label,
+        levelsHint: g.levelsHint,
+        students: 0,
+        hadir: 0,
+        tidakHadir: 0,
+        belumDiisi: 0,
+        belumBerjalan: 0,
+        byLevelName: new Map(),
+      },
+    ])
+  );
+
+  function bumpLevelStat(groupRow, classLevel, tone) {
+    const key = classLevel || "Tanpa Level";
+    if (!groupRow.byLevelName.has(key)) {
+      groupRow.byLevelName.set(key, {
+        name: key,
+        students: 0,
+        hadir: 0,
+        tidakHadir: 0,
+        belumDiisi: 0,
+        belumBerjalan: 0,
+      });
     }
-    const row = levelStatsMap.get(level);
+    const lvl = groupRow.byLevelName.get(key);
+    lvl.students += 1;
+    if (tone === "hadir") lvl.hadir += 1;
+    else if (tone === "belumDiisi") lvl.belumDiisi += 1;
+    else if (tone === "belumBerjalan") lvl.belumBerjalan += 1;
+    else lvl.tidakHadir += 1;
+  }
+
+  for (const student of studentRows) {
+    const classLevel = student.classLevel || "Tanpa Level";
+    const groupId = toAttendanceLevelGroup(classLevel);
+    const row = groupStatsMap.get(groupId) || groupStatsMap.get("lainnya");
     row.students += 1;
     const tone = student.presence?.tone;
     if (tone === "hadir") row.hadir += 1;
     else if (tone === "belumDiisi") row.belumDiisi += 1;
     else if (tone === "belumBerjalan") row.belumBerjalan += 1;
     else row.tidakHadir += 1; // tidak hadir / sakit / izin / alpa
+    bumpLevelStat(row, classLevel, tone);
   }
-  const byLevel = [...levelStatsMap.values()]
-    .map((row) => {
-      const recorded = row.hadir + row.tidakHadir;
-      const rate = recorded > 0 ? `${((row.hadir / recorded) * 100).toFixed(1)}%` : "-";
-      const share =
-        totalStudents > 0 ? `${((row.students / totalStudents) * 100).toFixed(1)}%` : "0%";
-      return { ...row, recorded, rate, share };
-    })
-    .sort((a, b) => b.students - a.students || b.hadir - a.hadir);
+
+  const byLevel = ATTENDANCE_LEVEL_GROUPS.map((g) => {
+    const row = groupStatsMap.get(g.id);
+    const recorded = row.hadir + row.tidakHadir;
+    const rate = recorded > 0 ? `${((row.hadir / recorded) * 100).toFixed(1)}%` : "-";
+    const share = totalStudents > 0 ? `${((row.students / totalStudents) * 100).toFixed(1)}%` : "0%";
+    const levels = [...row.byLevelName.values()]
+      .map((lvl) => {
+        const lvlRecorded = lvl.hadir + lvl.tidakHadir;
+        const lvlRate = lvlRecorded > 0 ? `${((lvl.hadir / lvlRecorded) * 100).toFixed(1)}%` : "-";
+        const lvlShare =
+          totalStudents > 0 ? `${((lvl.students / totalStudents) * 100).toFixed(1)}%` : "0%";
+        return {
+          name: lvl.name,
+          students: lvl.students,
+          hadir: lvl.hadir,
+          tidakHadir: lvl.tidakHadir,
+          belumDiisi: lvl.belumDiisi,
+          belumBerjalan: lvl.belumBerjalan,
+          recorded: lvlRecorded,
+          rate: lvlRate,
+          share: lvlShare,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, "id"));
+    const levelsDetail =
+      levels.length > 0 ? levels.map((l) => `${l.name} ${l.rate}`).join(" · ") : row.levelsHint;
+    return {
+      id: row.id,
+      level: row.level,
+      levelsHint: row.levelsHint,
+      levelsDetail,
+      levels,
+      students: row.students,
+      hadir: row.hadir,
+      tidakHadir: row.tidakHadir,
+      belumDiisi: row.belumDiisi,
+      belumBerjalan: row.belumBerjalan,
+      recorded,
+      rate,
+      share,
+    };
+  }).filter((row) => row.id !== "lainnya" || row.students > 0);
 
   const summaryAttendance = {
     rate: attendanceRate,

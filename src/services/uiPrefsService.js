@@ -6,7 +6,7 @@
 const STORAGE_KEY = "qb_akademi_ui_prefs";
 
 const DEFAULTS = {
-  mainTab: "monitoring",
+  mainTab: "monitoring", // monitoring | presensi | registrasi
   monitoringTab: "all",
   registrasiStatusTab: "all",
   registrasiTipe: "all",

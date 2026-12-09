@@ -84,9 +84,11 @@ export function LoginScreen({ onSignIn, onSignUp, initialError = null }) {
       <ThemeToggle showLabel={false} className="absolute top-4 right-4" />
       <div className="w-full max-w-sm">
         <div className="flex items-center justify-center gap-space-md mb-6">
-          <div className="w-10 h-10 rounded-xl bg-brand-600 flex items-center justify-center text-white shadow-[0_2px_8px_rgba(148,82,118,0.28)]">
-            <MaterialIcon name="menu_book" className="text-[22px]" />
-          </div>
+          <img
+            src="/akademi-quranbest-logo.jpg"
+            alt="Akademi QuranBest"
+            className="w-12 h-12 rounded-full object-cover border border-slate-200 shadow-[0_1px_4px_rgba(15,23,42,0.08)] bg-white"
+          />
           <div>
             <div className="flex items-center gap-space-sm">
               <span className="font-headline-sm text-headline-sm text-slate-900 font-bold tracking-tight">QuranBest</span>
